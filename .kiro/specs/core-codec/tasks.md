@@ -33,7 +33,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - Unit test PSNR on a fixed pair.
   - _Requirements: R6.4 (support)_
 
-- [ ] 6. CPU reference encoder + data model (`src/core/encoder.ts`)
+- [x] 6. CPU reference encoder + data model (`src/core/encoder.ts`)
   - Export `Isometry`, `Transform`, `Encoding`, `EncodeParams` (§6.2).
   - 8×8 range partition; 16×16 domain pool shrunk 2×; per-range best transform
     reusing precomputed sums; deterministic tie-break (lower domain index, iso).
