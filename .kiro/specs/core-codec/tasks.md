@@ -40,7 +40,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - **[P]** every transform satisfies `|s| ≤ sMax < 1` (R5.3).
   - _Requirements: R5.1–R5.4_
 
-- [ ] 7. Decoder stub + full test suite (agent: stub and tests only)
+- [x] 7. Decoder stub + full test suite (agent: stub and tests only)
   - Create `src/core/decoder.ts` with the exported `decode(...)` signature, a
     doc comment citing `collaboration.md`/`track.md`, and a body that throws
     `new Error("not implemented: author-owned")`.
