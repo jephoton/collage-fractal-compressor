@@ -21,7 +21,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - **[P]** round-trip (R3.2); **[P]** pairwise-distinct (R3.3).
   - _Requirements: R3.1, R3.2, R3.3_
 
-- [ ] 4. Least-squares fit, quantisation, error (`src/core/fit.ts`)
+- [x] 4. Least-squares fit, quantisation, error (`src/core/fit.ts`)
   - Closed-form `(s, o)` from sums; clamp `|s| ≤ sMax`; quantise to `sQ`, `oQ`;
     error at quantised params; flat-domain fallback.
   - **[P]** optimality vs brute-force minimiser (R4.4) — the author's L1 check.
