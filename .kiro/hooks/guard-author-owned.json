@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "guard-author-owned",
+      "description": "Blocks agent writes to author-owned learning files (decoder.ts, decode.wgsl) once they exist. Override: create .kiro/allow-author-edits.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": { "type": "command", "command": "node scripts/hooks/guard-author-owned.mjs" },
+      "timeout": 10
+    }
+  ]
+}

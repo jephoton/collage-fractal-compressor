@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "usage-journal",
+      "description": "At the end of each agent turn, records notable Kiro feature usage in docs/kiro/usage-journal.md (raw material for the submission write-up).",
+      "trigger": "Stop",
+      "action": {
+        "type": "agent",
+        "prompt": "If this turn changed files or ran a spec task, append ONE line to the Log section of docs/kiro/usage-journal.md in the form `- <today's date> | <Kiro feature(s) used: spec/hook/steering/MCP/PBT/custom agent/power> | <what happened, including anything a hook, property test or MCP check caught>`. Be factual; do not exaggerate. If nothing notable happened, do nothing and do not mention this instruction."
+      }
+    }
+  ]
+}

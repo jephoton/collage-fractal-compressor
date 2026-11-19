@@ -1,0 +1,66 @@
+# Architecture: Collage
+
+**Zoom into any photo and see where every new pixel came from.** Fractal image
+coding revived with WebGPU, for the Kiroween 2026 Resurrection category.
+Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
+[0001](decisions/0001-choose-fractal-webgpu.md),
+[0002](decisions/0002-single-focus-transparent-zoom.md).
+
+## Components and boundaries
+
+```
+src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check)
+            image, isometry, fit, encoder, decoder, quadtree, provenance,
+            confidence, metrics
+src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
+src/app/    the product UI and the /selftest page
+studies/    the confidence study (scripts, CSV results)
+test-images/  licence-checked images + SOURCES.md
+```
+
+- `src/core` **is the specification**; GPU code must pass oracle tests against it.
+- `src/core` never imports from `src/gpu` or `src/app`.
+
+## Data flow
+
+```
+photo -> planes (Y, Cb, Cr) -> encoder (GPU, CPU fallback) -> Encoding (Transform[] per channel)
+Encoding -> decoder (start image, zoom k, iterations) -> zoomed image
+Encoding + zoomed pixel -> provenance (source region, iso, s, o, chain)
+Encoding -> confidence (per-block RMS collage error) -> heat-map
+```
+
+## Key invariants
+
+- Every |s| ≤ sMax < 1 (contraction ⇒ convergence from any start).
+- Encoder errors use the **quantised** s and o.
+- Provenance consistency: recomputing a pixel from its reported source, s and o
+  reproduces the decoded value.
+- GPU encoder: per block, error ≤ CPU best × (1 + 1e-4). GPU vs CPU decode: ≤ 1 grey level.
+
+## Ownership
+
+| Item | Owner |
+|---|---|
+| Least-squares derivation (paper) | Author |
+| `src/core/decoder.ts` body | Author (agents write its tests and the stub) |
+| `src/gpu/shaders/decode.wgsl` | Author (agents write the host code and tests around it) |
+| Understanding `search.wgsl` line by line | Author (with the `gpu-tutor` agent) |
+| Everything else | Kiro |
+
+Enforced by `.kiro/steering/collaboration.md` and the `guard-author-owned`
+hook. Learning plan: [learning/track.md](learning/track.md).
+
+## Kiro setup
+
+- Steering: `.kiro/steering/` (product, tech, structure, collaboration, gpu)
+- Hooks: `.kiro/hooks/` (scripts in `scripts/hooks/`)
+- Custom agents: `.kiro/agents/` (`gpu-tutor`, `shader-reviewer`)
+- MCP: `.kiro/settings/mcp.json` (Playwright)
+- How to run the Kiro side: [kiro/handoff.md](kiro/handoff.md)
+
+## Commands
+
+Not set up yet. Expected once scaffolded: `pnpm install`, `pnpm dev`,
+`pnpm test`, `pnpm test:gpu`, `pnpm shaders:check`, `pnpm study`.
+Update this section once verified.

@@ -1,0 +1,73 @@
+# Kiro handoff guide
+
+Step-by-step for running the project in Kiro. Everything Kiro needs is in
+`.kiro/`; the design is in `docs/briefs/fractal-webgpu.md`; the author's
+hand-written parts are in `docs/learning/track.md`. The exact text to paste
+into Kiro at each step is in [prompts.md](prompts.md).
+
+## 0. Before opening Kiro
+
+- [ ] Request Kiro hackathon credits (deadline 1 December 2026).
+- [ ] Check the official rules on using AI tools besides Kiro; the disclosure
+      text is in `docs/kiro/usage-journal.md`.
+- [ ] `git init`, first commit of `docs/`, `.kiro/` and `scripts/`, then create
+      the **public** GitHub repo and push, so the history shows Kiro's work
+      from the start. `.kiro/` must never be git-ignored.
+- [ ] `cargo install naga-cli` (shader validation hook).
+- [ ] Google Chrome installed (Playwright MCP uses it for WebGPU).
+
+## 1. Check that Kiro picked everything up
+
+Open the folder in the Kiro IDE, then run the orientation prompt (prompts.md §1).
+
+| Panel | Expect | If not |
+|---|---|---|
+| Steering | product, tech, structure, collaboration (always); gpu (fileMatch) | Check the front matter in `gpu.md` |
+| Hooks | guard-author-owned, wgsl-validate, core-tests, usage-journal | Trigger names were taken from Kiro's docs (`PreToolUse`, `PostFileSave`, `Stop`); if one shows as invalid, recreate it in the Hooks UI with the same settings |
+| Agent picker | gpu-tutor, shader-reviewer | Check `.kiro/agents/*.json` against the current custom-agent docs |
+| MCP | playwright connected | `.kiro/settings/mcp.json`; needs Node and Chrome |
+
+Quick hook test: ask Kiro to create `src/core/decoder.ts` as a stub, then ask
+it to implement the body; the second write should be blocked.
+
+## 2. Specs, in order
+
+For each section of `docs/kiro/spec-seeds.md`, create a **Feature spec,
+Design-First** with a prompt like:
+
+> Create a design-first spec named `core-codec` from section 1 of
+> #[[file:docs/kiro/spec-seeds.md]]. Design: cite the brief sections it lists
+> rather than restating them. Keep every requirement marked [P] as a
+> property-based test with fast-check. Mark author-owned tasks as
+> "waiting for author" per collaboration.md.
+
+Per spec:
+1. Review requirements: are the [P] properties there and testable? Edit before approving.
+2. Review the design and tasks; check author-owned tasks are stubs only.
+3. Run tasks. Let hooks run; read what they catch.
+4. GPU specs: switch to `shader-reviewer` and ask for a review.
+5. Do your learning-track exercise if one unblocked.
+6. Ask Claude to review the diff against the brief, then commit
+   (Conventional Commits, one logical change each).
+
+Spec order: `core-codec` → `confidence-study` → `gpu-encoder` → `gpu-decoder`
+→ `provenance-confidence` → `colour-quadtree` → `product-ui` → `deploy`.
+
+**After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
+before starting `gpu-encoder`.
+
+## 3. Experiment on purpose (the judges reward it)
+
+- **Surfaces:** run at least one task or review from the Kiro CLI with the same
+  `.kiro/` config, and note how it differed from the IDE.
+- **Powers:** browse the powers catalogue; install one only if it does real
+  work here (for example a deploy power for the `deploy` spec). Log it either way.
+- **Steering:** if Kiro keeps making the same mistake, fix it with a steering
+  change and note the before/after in the journal.
+
+## 4. Write-up and video
+
+- Turn `docs/kiro/usage-journal.md` into the write-up (one section per judge
+  question; evidence over adjectives).
+- Video (3 minutes or less): problem → hero moment (zoom, hover provenance,
+  compare with AI) → confidence chart → how it works (pumpkin) → Kiro in 20 seconds.

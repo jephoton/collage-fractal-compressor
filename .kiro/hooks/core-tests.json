@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "core-tests",
+      "description": "Runs the core unit and property tests whenever the agent saves a file under src/core; failures (including shrunk fast-check counterexamples) go back to the agent.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/]core[\\\\/].*\\.ts$",
+      "action": { "type": "command", "command": "pnpm test" },
+      "timeout": 180
+    }
+  ]
+}

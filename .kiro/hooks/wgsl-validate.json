@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "wgsl-validate",
+      "description": "Validates all WGSL shaders with naga whenever the agent saves a .wgsl file; errors go back to the agent.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.wgsl$",
+      "action": { "type": "command", "command": "node scripts/hooks/check-wgsl.mjs" },
+      "timeout": 60
+    }
+  ]
+}

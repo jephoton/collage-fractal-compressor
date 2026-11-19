@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Vite / cache
+.vite/
+.cache/
+
+# Test / coverage
+coverage/
+.vitest/
+playwright-report/
+test-results/
+.playwright/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Study artifacts are tracked on purpose (studies/results/*.csv); nothing excluded here.
+
+# NOTE: .kiro/ is intentionally NOT ignored. The public repo must include it.

@@ -1,0 +1,55 @@
+# Kiro usage journal
+
+Raw material for the submission's "how Kiro was used" write-up. Judges look
+for a thoughtful strategy, a variety of Kiro features used impactfully, and
+experimentation. Record what actually happened, including what didn't work.
+The `usage-journal` hook appends to the Log automatically; add your own notes too.
+
+## What to capture per feature (fill in as you go)
+
+### Surfaces (IDE, CLI, Web, Crew)
+Which you used, for what, and how they differed. Plan: IDE for specs and
+hooks; try the CLI with the `shader-reviewer` agent or for study runs; note
+differences honestly. Leave out surfaces you didn't try.
+
+### Custom agents
+- `gpu-tutor`: read-only Socratic tutor for the learning track. Evidence to
+  capture: a moment it helped you understand something without giving the answer.
+- `shader-reviewer`: reviews GPU code, runs naga and the self-test via
+  Playwright MCP. Evidence: issues it found.
+
+### Agent hooks
+- `guard-author-owned` (PreToolUse): blocks agent edits to learning files. Evidence: a time it fired.
+- `wgsl-validate` (PostFileSave on `.wgsl`): naga validation. Evidence: shader errors caught before the browser.
+- `core-tests` (PostFileSave on `src/core`): tests + properties on every agent edit.
+- `usage-journal` (Stop): keeps this log current.
+
+### Spec-driven development
+How specs were split (8 specs in milestone order, riskiest assumption second),
+Design-First variant, how requirements were written for property extraction,
+how author-owned tasks were handled. Compare with any vibe-coded parts.
+
+### Steering
+Strategy: always-on product/tech/structure/collaboration; `gpu.md` scoped by
+`fileMatch` to GPU files; file references to the brief. Which made the biggest
+difference, and anything you changed after seeing Kiro's behaviour.
+
+### MCP
+Playwright MCP lets Kiro open the real app in Chrome and read the WebGPU
+self-test results, which it otherwise can't see. Evidence: GPU bugs found this way.
+
+### Property-based testing
+Which requirements became properties (see `docs/kiro/spec-seeds.md`, [P]).
+Evidence: any shrunk counterexample that found a bug unit tests would have missed.
+
+### Powers
+Which powers you installed and used (e.g. a deploy power), or that you didn't, and why.
+
+### Other tools (disclosure)
+Claude (Anthropic) was used outside Kiro to research and write the design
+brief and steering drafts and to review diffs. All application code was
+written by Kiro or by the author.
+
+## Log
+
+<!-- One line per notable event: date | feature | what happened -->
