@@ -53,3 +53,4 @@ written by Kiro or by the author.
 ## Log
 
 <!-- One line per notable event: date | feature | what happened -->
+- 2026-11-19 | hook (guard-author-owned) | First run inside Kiro. Creating the `src/core/decoder.ts` stub was allowed (file did not exist); editing its body was blocked with exit 2 ("waiting for author") and the tool was not executed. Finding: the hook also intercepts the delete tool, not just writes, so removing the test stub required the documented `.kiro/allow-author-edits` override. Stub cleaned up afterwards; override removed.

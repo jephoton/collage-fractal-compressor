@@ -3,9 +3,9 @@
   "hooks": [
     {
       "name": "guard-author-owned",
-      "description": "Blocks agent writes to author-owned learning files (decoder.ts, decode.wgsl) once they exist. Override: create .kiro/allow-author-edits.",
+      "description": "Blocks agent writes to, and deletions of, author-owned learning files (decoder.ts, decode.wgsl) once they exist. The matcher covers write/edit/append and delete tools. Override: create .kiro/allow-author-edits (and remove it afterwards).",
       "trigger": "PreToolUse",
-      "matcher": "write",
+      "matcher": "write|str_replace|append|delete",
       "action": { "type": "command", "command": "node scripts/hooks/guard-author-owned.mjs" },
       "timeout": 10
     }

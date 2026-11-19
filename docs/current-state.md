@@ -22,14 +22,25 @@ every invented detail. Learning goal: GPU programming and shaders.
 
 ## Status
 
-- No application code yet. Not a git repository yet.
-- Kiro setup ready, unverified inside Kiro itself:
+- No application code yet.
+- Git: initialised on `main`; public repo pushed at
+  https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
+  `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
+  and `LICENSE` (MIT © Jethro Tan).
+- Kiro setup, verified inside Kiro on 2026-11-19:
   - Steering: `.kiro/steering/` (product, tech, structure, collaboration, gpu)
   - Hooks: `.kiro/hooks/` (guard-author-owned, wgsl-validate, core-tests,
-    usage-journal); scripts in `scripts/hooks/`. The guard script was tested
-    locally with sample payloads; Kiro's real payload format is undocumented.
-  - Custom agents: `.kiro/agents/` (gpu-tutor, shader-reviewer)
-  - MCP: `.kiro/settings/mcp.json` (Playwright with Chrome)
+    usage-journal); scripts in `scripts/hooks/`.
+    - `guard-author-owned` **verified**: stub creation of `src/core/decoder.ts`
+      allowed; editing its body blocked (exit 2, "waiting for author"). It also
+      intercepts the delete tool, so its matcher was widened to
+      `write|str_replace|append|delete` and the `.kiro/allow-author-edits`
+      override is required to remove a stub.
+    - `wgsl-validate`, `core-tests`, `usage-journal`: not yet exercised (no
+      `src/`, `.wgsl`, or `package.json` yet; `core-tests` runs `pnpm test`, so
+      it will fail until the `core-codec` scaffold lands — expected).
+  - Custom agents: `.kiro/agents/` (gpu-tutor, shader-reviewer) — loaded, not yet used.
+  - MCP: `.kiro/settings/mcp.json` (Playwright with Chrome) — not yet exercised.
 - Kiro run guide: [kiro/handoff.md](kiro/handoff.md); paste-ready prompts:
   [kiro/prompts.md](kiro/prompts.md); spec inputs:
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
@@ -40,9 +51,24 @@ every invented detail. Learning goal: GPU programming and shaders.
 
 ## Next step
 
-1. Handoff guide §0: credits, rules check, git + public repo, naga, Chrome.
-2. Handoff guide §1: confirm Kiro loads steering, hooks, agents, MCP.
-3. Start spec `core-codec`; meanwhile do learning exercise L1.
+1. ~~git + public repo~~ done; ~~guard hook check~~ done.
+2. Still outstanding from handoff §0: Kiro hackathon credits (by 1 Dec), check
+   the official Devpost rules, `cargo install naga-cli`, confirm Chrome for
+   Playwright MCP.
+3. Spec `core-codec` in progress (scaffold + CPU reference codec, greyscale,
+   8×8 ranges). First task is the pnpm/Vite/Vitest/fast-check scaffold, which
+   also unblocks the `core-tests` hook.
+4. Author: learning exercise L1 (least-squares derivation) is unblocked now.
+
+## Known findings
+
+- `guard-author-owned` intercepts deletions as well as writes; matcher widened
+  accordingly. Removing an author-owned stub needs the `.kiro/allow-author-edits`
+  override, deleted afterwards.
+- `core-tests` runs the full Vitest suite on every `src/core` save (180s
+  timeout). Revisit scoping/timeout if it gets slow as properties accumulate.
+- `test-images/SOURCES.md` does not exist yet; create it with source + licence
+  per image when the first hero/study images are added (M1–M2).
 
 ## Known risks / open questions
 
