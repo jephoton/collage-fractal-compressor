@@ -11,7 +11,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - Add a trivial passing test so `pnpm test` is green before real code lands.
   - _Requirements: R1.1, R1.2_
 
-- [ ] 2. Image planes and colour utilities (`src/core/image.ts`)
+- [x] 2. Image planes and colour utilities (`src/core/image.ts`)
   - `Float32Array` planes in [0, 255]; 2× box downsample; RGB↔YCbCr (BT.601).
   - Unit tests for downsample on known inputs; RGB→YCbCr→RGB spot checks.
   - _Requirements: R2.1, R2.2, R2.3_
