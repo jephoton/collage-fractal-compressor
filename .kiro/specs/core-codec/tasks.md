@@ -28,7 +28,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - **[P]** reported error equals direct computation at quantised params (R4.5).
   - _Requirements: R4.1–R4.6_
 
-- [ ] 5. Metrics (`src/core/metrics.ts`)
+- [x] 5. Metrics (`src/core/metrics.ts`)
   - MSE and PSNR (Spearman/variance deferred to `confidence-study`).
   - Unit test PSNR on a fixed pair.
   - _Requirements: R6.4 (support)_
