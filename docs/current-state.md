@@ -46,19 +46,22 @@ every invented detail. Learning goal: GPU programming and shaders.
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (the
-  least-squares derivation) is unblocked now.
+  least-squares derivation) is done; L2 waits on spec `core-codec`.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
 1. ~~git + public repo~~ done; ~~guard hook check~~ done.
-2. Still outstanding from handoff §0: Kiro hackathon credits (by 1 Dec), check
-   the official Devpost rules, `cargo install naga-cli`, confirm Chrome for
-   Playwright MCP.
+2. Still outstanding from handoff §0: check the official Devpost rules,
+   `cargo install naga-cli` (installs the naga shader validator; needed only
+   from M3, hooks warn-and-skip without it), confirm Chrome for Playwright MCP.
+   Kiro credits: request already submitted; extra credits pending but current
+   balance is sufficient to proceed.
 3. Spec `core-codec` in progress (scaffold + CPU reference codec, greyscale,
    8×8 ranges). First task is the pnpm/Vite/Vitest/fast-check scaffold, which
    also unblocks the `core-tests` hook.
-4. Author: learning exercise L1 (least-squares derivation) is unblocked now.
+4. Author: L1 (least-squares derivation) done. L2 (CPU decoder) unblocks
+   when `core-codec` delivers `isometry.ts`, `fit.ts`, the decoder stub and tests.
 
 ## Known findings
 

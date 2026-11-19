@@ -54,3 +54,4 @@ written by Kiro or by the author.
 
 <!-- One line per notable event: date | feature | what happened -->
 - 2026-11-19 | hook (guard-author-owned) | First run inside Kiro. Creating the `src/core/decoder.ts` stub was allowed (file did not exist); editing its body was blocked with exit 2 ("waiting for author") and the tool was not executed. Finding: the hook also intercepts the delete tool, not just writes, so removing the test stub required the documented `.kiro/allow-author-edits` override. Stub cleaned up afterwards; override removed.
+- 2026-11-19 | spec + steering/hooks | Committed the guard-author-owned matcher fix (now covers deletions). Created the `core-codec` design-first spec (requirements/design/tasks) from spec-seeds §1: all 7 [P] lines kept as required fast-check properties; decoder body marked [WAITING FOR AUTHOR] (L2). Spec left uncommitted pending author review.
