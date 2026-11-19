@@ -4,7 +4,7 @@ Design-First. Each task maps to requirements in `requirements.md`. Property
 tests marked **[P]** are required and ship in the same task as the code they
 cover. The decoder-body task is **author-owned** and is skipped by agents.
 
-- [ ] 1. Project scaffold and test harness
+- [x] 1. Project scaffold and test harness
   - Create `package.json` (pnpm, Node 24), `tsconfig.json` (strict, ESM),
     `vite.config.ts`, and Vitest + fast-check dev deps.
   - Add scripts: `dev`, `build`, `test` (single run, not watch).
