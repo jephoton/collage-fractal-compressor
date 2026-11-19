@@ -16,7 +16,7 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - Unit tests for downsample on known inputs; RGB→YCbCr→RGB spot checks.
   - _Requirements: R2.1, R2.2, R2.3_
 
-- [ ] 3. The eight isometries (`src/core/isometry.ts`)
+- [x] 3. The eight isometries (`src/core/isometry.ts`)
   - Forward and inverse index maps for all 8 symmetries.
   - **[P]** round-trip (R3.2); **[P]** pairwise-distinct (R3.3).
   - _Requirements: R3.1, R3.2, R3.3_
