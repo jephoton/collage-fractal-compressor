@@ -56,8 +56,9 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - Done when `pnpm test` passes including R6.2–R6.4 and the PSNR pin is recorded.
   - _Requirements: R6.1 (body), R6.4 (pin)_
 
-- [ ] 9. Close-out
-  - Pin the PSNR in R6.4 and in the test once the decoder is green.
-  - Update `docs/current-state.md` (status, next step, known issues).
-  - Add any notable hook/property-test events to `docs/kiro/usage-journal.md`.
+- [~] 9. Close-out (partial: docs done; PSNR pin waits for task 8)
+  - [ ] Pin the PSNR in R6.4 and in `decoder.test.ts` once the decoder is green
+        (**blocked on task 8, the author's decoder body**).
+  - [x] Update `docs/current-state.md` (status, next step, known findings).
+  - [x] Add notable hook/property-test events to `docs/kiro/usage-journal.md`.
   - _Requirements: all_
