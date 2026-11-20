@@ -1,5 +1,7 @@
 import type { Encoding } from "./encoder";
-import type { Plane } from "./image";
+import { makePlane, type Plane, downsample2x, clamp255 } from "./image";
+import { dequantiseS, dequantiseO } from "./fit";
+import { forwardMap } from "./isometry";
 
 /**
  * Decode an {@link Encoding} by iterating the collage map from a start image.
@@ -32,9 +34,44 @@ export function decode(
   zoom: number,
   iterations: number,
 ): Plane {
-  void encoding;
-  void start;
-  void zoom;
-  void iterations;
-  throw new Error("not implemented: author-owned");
+  if (zoom !== 1) {
+    throw new Error("zoom > 1 not implemented yet");
+  }
+
+  let prev = start.data.slice();
+  let next = new Float32Array(prev.length);
+
+  const w = start.width;
+  const q = encoding.params.quant;
+  const channel = encoding.transforms[0];
+  if (!channel) throw new Error("colour decode not implemented");
+
+  const plans = channel.map((t) => ({
+    t,
+    n: t.size,
+    dn: 2 * t.size,
+    s: dequantiseS(t.sQ, q),
+    o: dequantiseO(t.oQ, q),
+    map: forwardMap(t.iso, t.size),
+  }));
+
+  for (let iter = 0; iter < iterations; iter++) {
+    for (const { t, n, dn, s, o, map } of plans) {
+      const domain = new Float32Array((dn) ** 2);
+      for (let y = 0; y < dn; y++) {
+        for (let x = 0; x < dn; x++) {
+          domain[y * (dn) + x] = prev[(t.dy + y) * w + t.dx + x]!;
+        }
+      }
+      const domainPlane = makePlane(dn, dn, domain);
+      const shrunk = downsample2x(domainPlane).data;
+      for (let i = 0; i < (n ** 2); i++) {
+        const v = shrunk[map[i]!]!;
+        next[(t.ry + Math.floor(i / n)) * w + t.rx + (i % n)] = clamp255(s * v + o);
+      }
+    }
+    [prev, next] = [next, prev];
+  }
+
+  return makePlane(start.width, start.height, prev);
 }
