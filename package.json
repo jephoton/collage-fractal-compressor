@@ -16,10 +16,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "shaders:check": "node scripts/hooks/check-wgsl.mjs",
+    "study": "tsx studies/run.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/pngjs": "^6.0.5",
     "fast-check": "^4.10.3",
+    "pngjs": "^7.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"

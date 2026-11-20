@@ -12,7 +12,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    // src/core tests plus the studies/ Node helpers (confidence-study spec).
+    include: ["src/**/*.test.ts", "studies/**/*.test.ts"],
     // src/core is pure and deterministic; run it in Node, no browser needed.
     root: ".",
   },
