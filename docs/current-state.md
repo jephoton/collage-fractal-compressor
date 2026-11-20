@@ -22,13 +22,14 @@ every invented detail. Learning goal: GPU programming and shaders.
 
 ## Status
 
-- **Spec `core-codec`: tasks 1–7 done, task 8 waiting for author, task 9 (pin)
-  blocked on task 8.** 37 tests pass, 4 skipped (decoder behaviour, awaiting the
-  author's body); `pnpm typecheck` clean.
+- **Spec `core-codec`: COMPLETE (tasks 1–9).** 47 tests pass, `pnpm typecheck`
+  clean. The author implemented the decoder body (L2); gradient decode reaches
+  ~51.6 dB from mid-grey in 12 iterations, PSNR pinned at ≥ 45 dB.
   - `src/core/`: `image.ts` (planes, 2× box downsample, BT.601 colour),
     `isometry.ts` (8 symmetries as index maps), `fit.ts` (least-squares +
-    quantisation + error), `metrics.ts` (MSE/PSNR/RMS), `encoder.ts` (CPU
-    reference encoder + data model), `decoder.ts` (**author-owned stub**).
+    quantisation + error, dequantiseS/O), `metrics.ts` (MSE/PSNR/RMS),
+    `encoder.ts` (CPU reference encoder + data model), `decoder.ts`
+    (**author-owned body, implemented**).
   - Toolchain: pnpm + Vite 8 + Vitest 5 + fast-check 4, strict TS (ESM).
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
@@ -51,24 +52,23 @@ every invented detail. Learning goal: GPU programming and shaders.
   [kiro/prompts.md](kiro/prompts.md); spec inputs:
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
-- Author learning track: [learning/track.md](learning/track.md). L1 (the
-  least-squares derivation) is done; L2 waits on spec `core-codec`.
+- Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
+  and L2 (CPU decoder body) done. L3 (read `search.wgsl` with `gpu-tutor`)
+  unblocks when the `gpu-encoder` spec lands.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
-1. ~~git + public repo~~ done; ~~guard hook check~~ done; ~~`core-codec` tasks
-   1–7~~ done.
-2. **Author: learning exercise L2** — implement the body of
-   `src/core/decoder.ts`. It is now unblocked (`isometry.ts`, `fit.ts`, the
-   decoder stub and `decoder.test.ts` are all in place). The 4 skipped decoder
-   tests activate automatically once the body no longer throws. Then pin the
-   PSNR in `decoder.test.ts` and R6.4 (task 9).
+1. ~~git + public repo~~, ~~guard hook check~~, ~~`core-codec` (tasks 1–9)~~ done.
+2. **Spec `confidence-study` (M2, the riskiest assumption).** Decide whether
+   collage error predicts true zoom error vs a local-variance baseline. Adds
+   `pnpm study`, Spearman correlation in `metrics.ts`, and writes
+   `studies/results/confidence.csv`. Needs study images + `test-images/SOURCES.md`.
+   Record the go/no-go as `docs/decisions/0003-…` before `gpu-encoder`.
 3. Still outstanding from handoff §0: check the official Devpost rules,
    `cargo install naga-cli` (needed from M3; hooks warn-and-skip without it),
    confirm Chrome for Playwright MCP. Kiro credits: request submitted, current
    balance sufficient.
-4. After L2 + PSNR pin: spec `confidence-study` (M2, the riskiest assumption).
 
 ## Known findings
 

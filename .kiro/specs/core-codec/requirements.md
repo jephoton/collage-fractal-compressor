@@ -114,8 +114,10 @@ provide its stub and a complete test suite so the author gets immediate feedback
 3. **[P]** Decoding the same encoding twice with the same start image SHALL give
    identical output (determinism).
 4. WHEN a sample test image is encoded and decoded from mid-grey for 12
-   iterations THE SYSTEM SHALL reach at least the pinned PSNR (the PSNR value is
-   pinned after the first green run and recorded here).
+   iterations THE SYSTEM SHALL reach at least the pinned PSNR.
+   **Pinned: ≥ 45 dB** (32×32 gradient; measured ~51.6 dB on the first green
+   decode, floor set below that to allow variation). Enforced by
+   `decoder.test.ts`.
 5. Candidate property (verify; a failure is a finding to log, not a blocker):
    decoding at zoom k then box-downsampling by k SHALL approximately equal
    decoding at zoom 1.

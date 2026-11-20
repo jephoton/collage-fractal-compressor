@@ -50,15 +50,13 @@ cover. The decoder-body task is **author-owned** and is skipped by agents.
   - Stop after the stub + tests. Do not implement the body.
   - _Requirements: R6.1 (stub), R6.2, R6.3, R6.4 (test only), R6.5_
 
-- [ ] 8. **[WAITING FOR AUTHOR]** Implement `decode(...)` body (learning L2)
-  - Author-owned. Agents must not implement this; the `guard-author-owned` hook
-    blocks edits to `src/core/decoder.ts` once it exists.
-  - Done when `pnpm test` passes including R6.2–R6.4 and the PSNR pin is recorded.
+- [x] 8. **[AUTHOR DONE]** Implement `decode(...)` body (learning L2)
+  - Author-owned; written by the author by hand. `pnpm test` passes R6.2–R6.4
+    (gradient decode ~51.6 dB from mid-grey in 12 iterations).
   - _Requirements: R6.1 (body), R6.4 (pin)_
 
-- [~] 9. Close-out (partial: docs done; PSNR pin waits for task 8)
-  - [ ] Pin the PSNR in R6.4 and in `decoder.test.ts` once the decoder is green
-        (**blocked on task 8, the author's decoder body**).
+- [x] 9. Close-out
+  - [x] Pin the PSNR in R6.4 and in `decoder.test.ts` (≥ 45 dB; measured ~51.6).
   - [x] Update `docs/current-state.md` (status, next step, known findings).
   - [x] Add notable hook/property-test events to `docs/kiro/usage-journal.md`.
   - _Requirements: all_
