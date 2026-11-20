@@ -1,0 +1,155 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Spearman + local variance in `src/core/metrics.ts`": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183724704
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183739704
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184035971
+      }
+    ],
+    "2. **[AUTHOR]** Study images + `test-images/SOURCES.md`": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183724829
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184050415
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184129515
+      }
+    ],
+    "3. Study helper libs (`studies/lib/`)": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183724955
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184142106
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184496878
+      }
+    ],
+    "4. The study pipeline (`studies/confidence.ts`)": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725040
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184516129
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184934450
+      }
+    ],
+    "5. CSV output": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725119
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795184940639
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185191032
+      }
+    ],
+    "6. Summary + go/no-go": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725198
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185199707
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185461747
+      }
+    ],
+    "7. Wire `pnpm study`": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725281
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185469040
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185668233
+      }
+    ],
+    "8. Synthetic-image pipeline test": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725364
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185676997
+      },
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795185920020
+      }
+    ],
+    "9. **[AUTHOR]** Record the go/no-go decision": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725450
+      }
+    ],
+    "10. Close-out": [
+      {
+        "executionId": "9780c017-0756-42df-bfec-43cb3315c1fa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795183725532
+      }
+    ]
+  }
+}
