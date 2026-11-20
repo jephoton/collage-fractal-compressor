@@ -71,8 +71,8 @@ Answer without notes: the self-check questions in brief §5.6, plus:
 
 | Exercise | Status | Notes |
 |---|---|---|
-| L1 | not started | |
-| L2 | blocked on `core-codec` | |
+| L1 | done | s, o derived and checked; E expanded; flat-domain case (s = 0, o = mean b). Revisit: which sums are reusable, and why only Σab changes with the isometry |
+| L2 | done | CPU decoder body written by hand; all decoder tests pass (gradient ~51.6 dB from mid-grey, 12 iters). Two buffers so each sweep reads a frozen previous image; s/o/iso-map precomputed per transform since they're constant across iterations |
 | L3 | blocked on `gpu-encoder` | |
 | L4 | blocked on `gpu-decoder` | |
 | L5 | not started | |
