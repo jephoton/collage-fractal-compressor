@@ -7,6 +7,8 @@ import {
   fit,
   quantiseS,
   quantiseO,
+  dequantiseS,
+  dequantiseO,
   DEFAULT_QUANT,
   type QuantParams,
 } from "./fit";
@@ -88,6 +90,73 @@ describe("quantisation", () => {
       const { value } = quantiseO(o, q);
       expect(value).toBeGreaterThanOrEqual(-q.oAbsMax - 1e-9);
       expect(value).toBeLessThanOrEqual(q.oAbsMax + 1e-9);
+    }
+  });
+});
+
+describe("dequantise", () => {
+  const q = DEFAULT_QUANT;
+  const sMaxCode = (1 << q.sBits) - 1;
+  const oMaxCode = (1 << q.oBits) - 1;
+
+  it("maps endpoint codes to the range endpoints", () => {
+    expect(dequantiseS(0, q)).toBeCloseTo(-q.sMax, 10);
+    expect(dequantiseS(sMaxCode, q)).toBeCloseTo(q.sMax, 10);
+    expect(dequantiseO(0, q)).toBeCloseTo(-q.oAbsMax, 10);
+    expect(dequantiseO(oMaxCode, q)).toBeCloseTo(q.oAbsMax, 10);
+  });
+
+  it("maps the mid code close to zero (symmetric range)", () => {
+    // Odd number of levels -> an exact midpoint code exists.
+    expect(dequantiseS(sMaxCode / 2, q)).toBeCloseTo(0, 10);
+    expect(dequantiseO(oMaxCode / 2, q)).toBeCloseTo(0, 10);
+  });
+
+  it("is the exact inverse of quantise for every valid code", () => {
+    // quantiseX(dequantiseX(code)) === code for all codes in range.
+    for (let c = 0; c <= sMaxCode; c++) {
+      expect(quantiseS(dequantiseS(c, q), q).code).toBe(c);
+    }
+    for (let c = 0; c <= oMaxCode; c++) {
+      expect(quantiseO(dequantiseO(c, q), q).code).toBe(c);
+    }
+  });
+
+  it("agrees with quantise's returned value (quantise then dequantise the code)", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -2, max: 2, noNaN: true }),
+        fc.double({ min: -400, max: 400, noNaN: true }),
+        (s, o) => {
+          const sq = quantiseS(s, q);
+          const oq = quantiseO(o, q);
+          expect(dequantiseS(sq.code, q)).toBeCloseTo(sq.value, 12);
+          expect(dequantiseO(oq.code, q)).toBeCloseTo(oq.value, 12);
+        },
+      ),
+    );
+  });
+
+  it("stays within range and is monotonic in the code", () => {
+    const customS: QuantParams = { sMax: 0.5, sBits: 4, oBits: 6, oAbsMax: 100 };
+    const levels = (1 << customS.sBits) - 1;
+    let prev = -Infinity;
+    for (let c = 0; c <= levels; c++) {
+      const v = dequantiseS(c, customS);
+      expect(v).toBeGreaterThanOrEqual(-customS.sMax - 1e-9);
+      expect(v).toBeLessThanOrEqual(customS.sMax + 1e-9);
+      expect(v).toBeGreaterThan(prev); // strictly increasing in the code
+      prev = v;
+    }
+  });
+
+  it("matches the inline dequantise formula used by encoder.test.ts", () => {
+    // encoder.test.ts recomputes s as (sQ/levels)*(2*sMax) - sMax; keep in sync.
+    const levels = (1 << q.sBits) - 1;
+    for (const c of [0, 1, 7, 15, 31]) {
+      if (c > levels) continue;
+      const inline = (c / levels) * (2 * q.sMax) - q.sMax;
+      expect(dequantiseS(c, q)).toBe(inline);
     }
   });
 });

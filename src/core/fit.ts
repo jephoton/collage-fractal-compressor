@@ -100,24 +100,40 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-/** Quantise s in [-sMax, sMax] to an integer code and back. */
-export function quantiseS(s: number, q: QuantParams): { code: number; value: number } {
-  const levels = (1 << q.sBits) - 1;
-  const clamped = clamp(s, -q.sMax, q.sMax);
-  const t = (clamped + q.sMax) / (2 * q.sMax); // in [0, 1]
-  const code = Math.round(t * levels);
-  const value = (code / levels) * (2 * q.sMax) - q.sMax;
-  return { code, value };
+/** Number of integer codes for s (codes 0 .. sLevels). */
+function sLevels(q: QuantParams): number {
+  return (1 << q.sBits) - 1;
 }
 
-/** Quantise o in [-oAbsMax, oAbsMax] to an integer code and back. */
+/** Number of integer codes for o. */
+function oLevels(q: QuantParams): number {
+  return (1 << q.oBits) - 1;
+}
+
+/** Dequantise an s code back to a value in [-sMax, sMax]. Inverse of quantiseS. */
+export function dequantiseS(code: number, q: QuantParams): number {
+  return (code / sLevels(q)) * (2 * q.sMax) - q.sMax;
+}
+
+/** Dequantise an o code back to a value in [-oAbsMax, oAbsMax]. Inverse of quantiseO. */
+export function dequantiseO(code: number, q: QuantParams): number {
+  return (code / oLevels(q)) * (2 * q.oAbsMax) - q.oAbsMax;
+}
+
+/** Quantise s in [-sMax, sMax] to an integer code and back (via dequantiseS). */
+export function quantiseS(s: number, q: QuantParams): { code: number; value: number } {
+  const clamped = clamp(s, -q.sMax, q.sMax);
+  const t = (clamped + q.sMax) / (2 * q.sMax); // in [0, 1]
+  const code = Math.round(t * sLevels(q));
+  return { code, value: dequantiseS(code, q) };
+}
+
+/** Quantise o in [-oAbsMax, oAbsMax] to an integer code and back (via dequantiseO). */
 export function quantiseO(o: number, q: QuantParams): { code: number; value: number } {
-  const levels = (1 << q.oBits) - 1;
   const clamped = clamp(o, -q.oAbsMax, q.oAbsMax);
   const t = (clamped + q.oAbsMax) / (2 * q.oAbsMax);
-  const code = Math.round(t * levels);
-  const value = (code / levels) * (2 * q.oAbsMax) - q.oAbsMax;
-  return { code, value };
+  const code = Math.round(t * oLevels(q));
+  return { code, value: dequantiseO(code, q) };
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import { makePlane, type Plane } from "./image";
 import { encodeGrey, encodePlane, DEFAULT_ENCODE_PARAMS } from "./encoder";
+import { dequantiseS } from "./fit";
 
 /**
  * A fast-check arbitrary for a greyscale plane whose dimensions are multiples of
@@ -45,8 +46,7 @@ describe("encodePlane", () => {
       fc.property(planeArb(), (plane) => {
         const ts = encodePlane(plane, 8);
         for (const t of ts) {
-          // dequantise sQ exactly as fit.ts does
-          const s = (t.sQ / levels) * (2 * q.sMax) - q.sMax;
+          const s = dequantiseS(t.sQ, q);
           expect(Math.abs(s)).toBeLessThanOrEqual(q.sMax + 1e-9);
           expect(t.sQ).toBeGreaterThanOrEqual(0);
           expect(t.sQ).toBeLessThanOrEqual(levels);
