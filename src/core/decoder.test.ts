@@ -99,7 +99,11 @@ describeImpl("decoder behaviour (runs once the body exists)", () => {
 
   // R6.4: pinned PSNR. Encode a sample, decode from mid-grey for 12 iterations,
   // expect at least the pinned PSNR. PIN after the first green run.
-  const PINNED_PSNR_DB: number | null = null; // TODO(author): pin after first green decode
+  // Pinned after the first green decode. The 32x32 gradient decodes from
+  // mid-grey to ~51.6 dB in 12 iterations; the floor is set below that to
+  // allow normal variation while still catching regressions (prior bugs gave
+  // 15 dB and 5.6 dB, both would fail this).
+  const PINNED_PSNR_DB: number | null = 45;
   it("decode from mid-grey reaches the pinned PSNR (12 iterations)", () => {
     // A smooth gradient is self-similar enough to encode well.
     const w = 32, h = 32;

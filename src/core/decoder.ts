@@ -14,19 +14,24 @@ import { forwardMap } from "./isometry";
  * edits to this file once it exists.
  * ──────────────────────────────────────────────────────────────────────────
  *
- * Algorithm (what the author will implement):
- *   Work on a zoom-k canvas of size (width*k) x (height*k). Each iteration, for
- *   every transform, read its domain from the PREVIOUS image, average 2x2,
- *   apply the isometry, compute s*v + o, clamp to [0,255], and write the range
- *   block into the NEXT image. Swap buffers after the full sweep. Convergence
- *   is guaranteed from any start image because every |s| <= sMax < 1 makes the
+ * Algorithm:
+ *   Precompute, once per transform, the values that do not depend on the image
+ *   (size, dequantised s and o, and the isometry index map). Then each
+ *   iteration applies every transform once: read its domain from the PREVIOUS
+ *   image, average 2x2, apply the isometry, compute s*v + o, clamp to [0,255],
+ *   and write the range block into the NEXT image. The range blocks tile the
+ *   image exactly, so every pixel of NEXT is written each iteration (NEXT never
+ *   needs clearing). Swap buffers after the full sweep. Convergence is
+ *   guaranteed from any start image because every |s| <= sMax < 1 makes the
  *   collage map a contraction (brief §5.1).
  *
- * @param encoding   the fractal encoding to decode (one channel used for greyscale)
- * @param start      the start image plane at the zoom-k canvas size (any pixels)
- * @param zoom       integer zoom factor k in {1, 2, 4, 8}
+ * Only zoom == 1 is implemented so far; zoom > 1 throws (TODO: the k-canvas).
+ *
+ * @param encoding   the fractal encoding to decode (one channel; greyscale only)
+ * @param start      the start image plane, same size as the encoding (any pixels)
+ * @param zoom       integer zoom factor k in {1, 2, 4, 8} (only 1 supported now)
  * @param iterations number of decode iterations to run
- * @returns the decoded image plane at the requested zoom
+ * @returns the decoded image plane
  */
 export function decode(
   encoding: Encoding,
@@ -42,6 +47,7 @@ export function decode(
   let next = new Float32Array(prev.length);
 
   const w = start.width;
+  const h = start.height;
   const q = encoding.params.quant;
   const channel = encoding.transforms[0];
   if (!channel) throw new Error("colour decode not implemented");
@@ -73,5 +79,5 @@ export function decode(
     [prev, next] = [next, prev];
   }
 
-  return makePlane(start.width, start.height, prev);
+  return makePlane(w, h, prev);
 }
