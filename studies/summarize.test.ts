@@ -10,6 +10,7 @@ import {
   SUMMARY_BOOTSTRAP_RESAMPLES,
 } from "./summarize";
 import type { BootstrapResult } from "./lib/bootstrap";
+import { spearman } from "../src/core/metrics";
 
 // --- Synthetic StudyResult builders (no real pipeline/decoder dependency) ---
 
@@ -45,6 +46,9 @@ function result(rows: StudyRow[], skips: StudySkip[] = [], m: Partial<StudyMeta>
   return { rows, meta: meta(m), skips, empty: rows.length === 0 };
 }
 
+/** Spread fixture blocks over five images so whole-image resampling applies. */
+const imageFor = (i: number) => `img-${i % 5}.png`;
+
 /**
  * Build n rows at a single k where collage ranks true error well and variance
  * poorly, so collage's CI should sit above variance's (a "go"). collage == true
@@ -53,7 +57,7 @@ function result(rows: StudyRow[], skips: StudySkip[] = [], m: Partial<StudyMeta>
 function goRows(k: number, n: number): StudyRow[] {
   const scrambled = (i: number) => (i * 7 + 3) % n; // deterministic permutation-ish
   return Array.from({ length: n }, (_, i) =>
-    row({ k, blockIndex: i, collageRms: i, trueRms: i, localVariance: scrambled(i) }),
+    row({ k, image: imageFor(i), blockIndex: i, collageRms: i, trueRms: i, localVariance: scrambled(i) }),
   );
 }
 
@@ -63,7 +67,7 @@ function goRows(k: number, n: number): StudyRow[] {
  */
 function tieRows(k: number, n: number): StudyRow[] {
   return Array.from({ length: n }, (_, i) =>
-    row({ k, blockIndex: i, collageRms: i, trueRms: i, localVariance: i }),
+    row({ k, image: imageFor(i), blockIndex: i, collageRms: i, trueRms: i, localVariance: i }),
   );
 }
 
@@ -163,6 +167,36 @@ describe("summarizeStudy structure (R5.1, R5.3)", () => {
     expect(k2.sentence).toMatch(/too few|need at least/i);
     // One row means the study is not "empty" but still undecided overall.
     expect(s.verdict).toBe("undetermined");
+  });
+});
+
+describe("summarizeStudy image-level resampling", () => {
+  it("is undetermined with a single image, however many blocks it has", () => {
+    const rows = goRows(2, 30).map((r) => ({ ...r, image: "only.png" }));
+    const k2 = summarizeStudy(result(rows)).perK[0]!;
+    expect(k2.verdict).toBe("undetermined");
+    expect(k2.images).toBe(1);
+    expect(k2.sentence).toMatch(/2 to resample whole images/);
+  });
+
+  it("reports the paired gap and per-image wins", () => {
+    const rows = goRows(2, 30);
+    const s = summarizeStudy(result(rows));
+    const k2 = s.perK[0]!;
+    expect(k2.images).toBe(5);
+    // Recount wins independently: per image, collage Spearman > variance Spearman.
+    let wins = 0;
+    for (const name of new Set(rows.map((r) => r.image))) {
+      const mine = rows.filter((r) => r.image === name);
+      const t = mine.map((r) => r.trueRms);
+      if (spearman(mine.map((r) => r.collageRms), t) > spearman(mine.map((r) => r.localVariance), t)) wins++;
+    }
+    expect(k2.imageWins).toBe(wins);
+    expect(k2.gap!.estimate).toBeCloseTo(k2.collage!.estimate - k2.variance!.estimate, 12);
+    expect(k2.gap!.lo).toBeGreaterThan(0);
+    expect(s.report).toMatch(/gap \(collage - variance\)/);
+    expect(s.report).toMatch(new RegExp(`collage better on ${wins} of 5 images`));
+    expect(s.report).toMatch(/resampling whole images/);
   });
 });
 

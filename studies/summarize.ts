@@ -5,7 +5,11 @@
  * the go/no-go decision document (author-owned task 9 — not written here).
  *
  * Per k (R5.1): Spearman(collageRms, trueRms) and Spearman(localVariance,
- * trueRms), each with a bootstrap 95% confidence interval. The go/no-go (R5.2)
+ * trueRms), each with a bootstrap 95% confidence interval. The bootstrap
+ * resamples whole images, not blocks: blocks from one photo are related, and
+ * treating them as independent gave intervals 3-10x too narrow. The report also
+ * gives the paired gap (collage minus variance, per resample) and how many
+ * images collage wins on. The go/no-go (R5.2)
  * compares the two *intervals*, not the point estimates (design.md: a single
  * Spearman number over a handful of images is noisy). "Collage beats variance"
  * means the collage interval clearly sits above the variance interval
@@ -19,7 +23,8 @@
  * direction), never the reverse.
  */
 
-import { bootstrapSpearmanCI, type BootstrapResult } from "./lib/bootstrap";
+import { bootstrapByGroup, type BootstrapResult } from "./lib/bootstrap";
+import { spearman } from "../src/core/metrics";
 import type { StudyResult, StudyRow, StudySkip } from "./confidence";
 
 /**
@@ -37,6 +42,9 @@ export const SUMMARY_BOOTSTRAP_RESAMPLES = 1000;
  */
 export const MIN_BLOCKS_FOR_BOOTSTRAP = 2;
 
+/** Resampling whole images needs at least two images at a given k. */
+export const MIN_IMAGES_FOR_BOOTSTRAP = 2;
+
 /** Go/no-go verdict for a single k (or the whole study). */
 export type Verdict = "go" | "no-go" | "undetermined";
 
@@ -52,6 +60,12 @@ export interface KSummary {
   readonly collage: BootstrapResult | null;
   /** Spearman(localVariance, trueRms) CI, or null when too few blocks. */
   readonly variance: BootstrapResult | null;
+  /** Collage minus variance Spearman, paired per resample; null when undecidable. */
+  readonly gap: BootstrapResult | null;
+  /** Distinct images measured at this k. */
+  readonly images: number;
+  /** Images on which collage's own Spearman exceeds variance's. */
+  readonly imageWins: number;
   /** Verdict for this k alone. */
   readonly verdict: Verdict;
   /** Plain-language sentence explaining the verdict for this k. */
@@ -120,48 +134,60 @@ export function verdictFromCIs(
   };
 }
 
-/** Collect the per-block predictor/truth arrays for all rows at a given k. */
-function columnsForK(rows: readonly StudyRow[], k: number): {
-  collage: number[];
-  variance: number[];
-  truth: number[];
-} {
-  const collage: number[] = [];
-  const variance: number[] = [];
-  const truth: number[] = [];
-  for (const row of rows) {
-    if (row.k !== k) continue;
-    collage.push(row.collageRms);
-    variance.push(row.localVariance);
-    truth.push(row.trueRms);
-  }
-  return { collage, variance, truth };
+/** Pick `xs` at `idx` (indices may repeat after resampling). */
+function pick(xs: readonly number[], idx: readonly number[]): number[] {
+  return idx.map((i) => xs[i]!);
 }
 
-/** Summarise one k: both CIs (or null) and the verdict. */
+/** Summarise one k: image-level CIs (or null), the paired gap, wins and the verdict. */
 function summariseK(rows: readonly StudyRow[], k: number): KSummary {
-  const { collage, variance, truth } = columnsForK(rows, k);
-  const blocks = truth.length;
+  const rowsK = rows.filter((r) => r.k === k);
+  const blocks = rowsK.length;
+  const groups = rowsK.map((r) => r.image);
+  const imageNames = [...new Set(groups)];
+  const images = imageNames.length;
+  const collage = rowsK.map((r) => r.collageRms);
+  const variance = rowsK.map((r) => r.localVariance);
+  const truth = rowsK.map((r) => r.trueRms);
 
+  const undecided = (sentence: string): KSummary => ({
+    k, blocks, collage: null, variance: null, gap: null, images, imageWins: 0,
+    verdict: "undetermined", sentence,
+  });
   if (blocks < MIN_BLOCKS_FOR_BOOTSTRAP) {
-    return {
-      k,
-      blocks,
-      collage: null,
-      variance: null,
-      verdict: "undetermined",
-      sentence:
-        blocks === 0
-          ? `undetermined — no blocks were measured at k=${k}.`
-          : `undetermined — only ${blocks} block(s) at k=${k}; need at least ${MIN_BLOCKS_FOR_BOOTSTRAP} to bootstrap an interval.`,
-    };
+    return undecided(
+      blocks === 0
+        ? `undetermined — no blocks were measured at k=${k}.`
+        : `undetermined — only ${blocks} block(s) at k=${k}; need at least ${MIN_BLOCKS_FOR_BOOTSTRAP} to bootstrap an interval.`,
+    );
+  }
+  if (images < MIN_IMAGES_FOR_BOOTSTRAP) {
+    return undecided(
+      `undetermined — only ${images} image at k=${k}; need at least ${MIN_IMAGES_FOR_BOOTSTRAP} to resample whole images.`,
+    );
   }
 
-  const opts = { seed: SUMMARY_BOOTSTRAP_SEED, resamples: SUMMARY_BOOTSTRAP_RESAMPLES };
-  const collageCI = bootstrapSpearmanCI(collage, truth, opts);
-  const varianceCI = bootstrapSpearmanCI(variance, truth, opts);
+  const [collageCI, varianceCI, gapCI] = bootstrapByGroup(
+    groups,
+    (idx) => {
+      const t = pick(truth, idx);
+      const c = spearman(pick(collage, idx), t);
+      const v = spearman(pick(variance, idx), t);
+      return [c, v, c - v];
+    },
+    { seed: SUMMARY_BOOTSTRAP_SEED, resamples: SUMMARY_BOOTSTRAP_RESAMPLES },
+  ) as [BootstrapResult, BootstrapResult, BootstrapResult];
+
+  let imageWins = 0;
+  for (const name of imageNames) {
+    const idx = groups.flatMap((g, i) => (g === name ? [i] : []));
+    if (idx.length < 2) continue;
+    const t = pick(truth, idx);
+    if (spearman(pick(collage, idx), t) > spearman(pick(variance, idx), t)) imageWins++;
+  }
+
   const { verdict, sentence } = verdictFromCIs(collageCI, varianceCI);
-  return { k, blocks, collage: collageCI, variance: varianceCI, verdict, sentence };
+  return { k, blocks, collage: collageCI, variance: varianceCI, gap: gapCI, images, imageWins, verdict, sentence };
 }
 
 /**
@@ -221,13 +247,17 @@ function noDataBody(skips: readonly StudySkip[]): string {
 function renderK(s: KSummary): string {
   const lines: string[] = [];
   lines.push(`k=${s.k} (${s.blocks} block${s.blocks === 1 ? "" : "s"}):`);
-  if (s.collage && s.variance) {
+  if (s.collage && s.variance && s.gap) {
     lines.push(
       `  collage  Spearman = ${fmt(s.collage.estimate)}  95% CI [${fmt(s.collage.lo)}, ${fmt(s.collage.hi)}]`,
     );
     lines.push(
       `  variance Spearman = ${fmt(s.variance.estimate)}  95% CI [${fmt(s.variance.lo)}, ${fmt(s.variance.hi)}]`,
     );
+    lines.push(
+      `  gap (collage - variance) = ${fmt(s.gap.estimate)}  95% CI [${fmt(s.gap.lo)}, ${fmt(s.gap.hi)}]`,
+    );
+    lines.push(`  collage better on ${s.imageWins} of ${s.images} images`);
   }
   lines.push(`  ${s.sentence}`);
   return lines.join("\n");
@@ -263,6 +293,7 @@ export function summarizeStudy(result: StudyResult): StudySummary {
     `Determinism: start=${meta.startValue}, iterations=${meta.iterations}; ` +
       `bootstrap seed=${SUMMARY_BOOTSTRAP_SEED}, resamples=${SUMMARY_BOOTSTRAP_RESAMPLES}`,
   );
+  header.push("Intervals: 95%, resampling whole images (blocks within a photo are not independent)");
 
   const body: string[] = [];
   if (empty) {
