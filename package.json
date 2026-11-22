@@ -17,10 +17,13 @@
     "test:watch": "vitest",
     "shaders:check": "node scripts/hooks/check-wgsl.mjs",
     "study": "tsx studies/run.ts",
+    "test:gpu": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/pngjs": "^6.0.5",
+    "@webgpu/types": "^0.1.74",
     "fast-check": "^4.10.3",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.15",

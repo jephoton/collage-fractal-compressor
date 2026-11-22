@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Collage GPU self-test</title>
+  </head>
+  <body>
+    <main>
+      <h1>GPU self-test</h1>
+      <p id="status" role="status" data-testid="selftest-status">Running…</p>
+      <pre id="env" data-testid="selftest-env"></pre>
+      <table data-testid="selftest-table">
+        <thead>
+          <tr><th>Case</th><th>Result</th><th>Detail</th></tr>
+        </thead>
+        <tbody id="cases"></tbody>
+      </table>
+    </main>
+    <script type="module" src="./selftest.ts"></script>
+  </body>
+</html>
