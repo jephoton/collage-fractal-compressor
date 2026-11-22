@@ -41,8 +41,8 @@ every invented detail. Learning goal: GPU programming and shaders.
   - Study images: 24 public-domain 512×512 greyscale crops in `test-images/`
     (8 hand-picked, 16 by a fixed selection rule), sources in `SOURCES.md`.
   - **Study result (not yet a recorded decision).** 30,720 blocks. Intervals
-    below come from resampling whole images (a one-off script; `pnpm study`
-    still resamples blocks, so its intervals are too narrow).
+    below come from resampling whole images, which `pnpm study` now does by
+    default (block resampling made the intervals 3–10× too narrow).
     - k=2: collage 0.988 vs variance 0.951; gap +0.037 [+0.022, +0.053];
       collage better on 21 of 24 images. Supports the claim.
     - k=4: collage 0.954 vs variance 0.956; gap −0.001 [−0.017, +0.013];

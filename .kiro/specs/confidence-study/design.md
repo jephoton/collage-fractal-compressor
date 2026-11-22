@@ -49,9 +49,14 @@ is a Node script, not shipped in the app bundle.
 ## Key decisions
 
 - **Bootstrap for honesty, not decoration (R5).** A single Spearman number on a
-  handful of images is noisy. Resample blocks with replacement (e.g. 1000×) to
-  get a 95% interval; the go/no-go compares intervals, not point estimates. If
-  the collage interval clearly sits above the variance interval, it's a go.
+  handful of images is noisy. Resample **whole images** with replacement (1000×)
+  and recompute both correlations on each resample to get 95% intervals; the
+  go/no-go compares intervals, not point estimates. If the collage interval
+  clearly sits above the variance interval, it's a go. The report also gives the
+  paired gap (collage minus variance, per resample) and per-image wins.
+  *Changed after the first run:* the original design resampled blocks, which
+  treats blocks from one photo as independent. On the real data that made the
+  intervals 3–10× too narrow and turned a k=4 tie into an apparent win.
 - **Decode from a fixed start (mid-grey) and a fixed iteration count**, recorded
   in the CSV/summary, so runs are deterministic (R1.4) and comparable.
 - **Reuse `Transform.collageRms`** from the encoder rather than recomputing, so
