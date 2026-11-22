@@ -25,11 +25,9 @@ import { forwardMap } from "./isometry";
  *   guaranteed from any start image because every |s| <= sMax < 1 makes the
  *   collage map a contraction (brief §5.1).
  *
- * Only k == 1 is implemented so far; k > 1 throws (TODO: the k-canvas).
- *
  * @param encoding   the fractal encoding to decode (one channel; greyscale only)
  * @param start      the start image plane, same size as the encoding (any pixels)
- * @param k       integer k factor k in {1, 2, 4, 8} (only 1 supported now)
+ * @param k       integer k factor k in {1, 2, 4, 8}
  * @param iterations number of decode iterations to run
  * @returns the decoded image plane
  */
