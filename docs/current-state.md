@@ -105,6 +105,24 @@ every invented detail. Learning goal: GPU programming and shaders.
   implemented") and skips the 4 behaviour tests so the suite stays green; they
   activate the moment the body is implemented. No manual toggling needed.
 
+## gpu-encoder: open findings from the task 12 shader review
+
+- **High (design change, not fixed):** default is one dispatch and one submit
+  per encode (`encoder.ts` `planDispatches`); no default `maxRangesPerDispatch`
+  guards the Windows GPU watchdog. Not reachable today (device limits only
+  allow up to 512×512; timing-512 device part ≈ 172 ms). Decide a default cap
+  and separate submits before raising the size limit.
+- **Medium (open):** flat, gradient, tiled and near-flat images are 89–100 %
+  "unresolved"; each goes to the exact host scan, which equals CPU `encodeGrey`
+  work. After building the domain pool once per encode, constant-256 host
+  ≈ 3.45 s vs CPU 1.8 s. The GPU path is slower than the CPU on such images.
+  Fixing it needs exact-tie handling or a changed completeness rule (design D11).
+  State the unresolved fraction beside any benchmark.
+- **Low (open):** `saaMaxOf` and `lazyPool` each recompute shrunk domains;
+  pool memory is ~400 B per domain with no guard; `Params.dispatchX` is packed
+  but unused by the shader; downsample dispatch is not clamped to the
+  per-dimension workgroup limit (unreachable at current sizes).
+
 ## Known risks / open questions
 
 - Hook trigger names and custom-agent fields follow Kiro's docs as of
