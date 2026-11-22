@@ -30,8 +30,9 @@ flowchart LR
   subgraph Node-testable pure modules
     L[layout.ts<br/>geometry, dispatch plan]
     B[buffers.ts<br/>sizes, limits, packing]
-    C[candidate.ts<br/>order, reduction mirror]
-    F[fitmirror.ts<br/>centred fit, f32 mirror]
+    C[candidate.ts<br/>order, top-K merge, reduction mirror]
+    F[fitmirror.ts<br/>centred fit, f32 mirror, epsilon bound]
+    R[refit.ts<br/>exact moments, f64 re-rank, completeness, exact scan]
     O[oracle.ts<br/>GPU vs CPU verdict]
   end
   subgraph Browser only
@@ -40,11 +41,12 @@ flowchart LR
     S[shaders/*.wgsl]
     P[src/app/selftest.ts<br/>+ selftest.html]
   end
-  E --> L & B & D & S
+  E --> L & B & D & S & R
   P --> E & O
   O --> core[(src/core)]
   C --> core
   F --> core
+  R --> C & F & L & core
   E --> core
   PW[Playwright<br/>pnpm test:gpu] -->|headed Chrome| P
 ```
@@ -56,8 +58,12 @@ src/gpu/
   layout.ts       domain grid <-> origin, range grid, 2D dispatch plan        [R3]   pure
   buffers.ts      workgroup/buffer sizes, required limits, checkLimits,
                   uniform + result-record pack/unpack                          [R1.4,R4,R5] pure
-  candidate.ts    Candidate order (error, then key), reduction mirror          [R9]   pure
-  fitmirror.ts    centred-moment fit (f64) + Math.fround f32 mirror            [R8]   pure
+  candidate.ts    Candidate order (error, then key), top-K merge, reduction
+                  mirrors (sequential, halving, top-4)                         [R9]   pure
+  fitmirror.ts    centred-moment fit (f64) + Math.fround f32 mirror, and the
+                  error bound epsilonBound (D11)                               [R8]   pure
+  refit.ts        exact moments per (range, domain, iso), f64 re-rank of
+                  finalists, completeness check, exact per-block scan          [R15]  pure
   oracle.ts       compare GPU vs CPU encodings by error; invariant checks      [R7,R8] pure
   device.ts       requestGpuDevice(), typed failure reasons, device-lost hook  [R1]
   encoder.ts      encodeGpu(), encodeAuto() (GPU, else CPU + reason), timings [R2,R6,R10]
@@ -87,14 +93,17 @@ sequenceDiagram
   H->>G: pass 1 downsample: image -> half
   H->>G: pass 2a domain_stats: per domain (mean, Saa_c)
   H->>G: pass 2b range_stats: per range (mean, Sbb_c)
-  H->>G: pass 3 search: 1 workgroup per range, 256 invocations
+  H->>G: pass 3 search: 1 workgroup per range, 256 invocations, top-4 finalists
   G-->>H: copy results -> one staging buffer, one mapAsync
-  H->>H: unpack records -> Transform[]; recompute collageRms in f64
+  H->>H: unpack finalists; exact f64 refit of each (fit.ts); pick best (CPU tie rule)
+  H->>H: completeness check against epsilon; unresolved blocks -> exact host scan
+  H->>H: Transform[] with sQ, oQ, collageRms from the exact fit
 ```
 
 One command encoder, one submit, one readback. Only the final result record
 buffer is read back (`gpu.md`); intermediate buffers are read back only by the
-`/selftest` stats cases, in a separate debug path.
+`/selftest` stats cases, in a separate debug path. The host work after the
+readback is pure TypeScript (`refit.ts`) and runs in Node tests.
 
 ## Key decisions
 
@@ -135,7 +144,12 @@ tolerance of 10⁻⁴, so a GPU that selects candidates by this f32 error would
 pick candidates whose true error exceeds the CPU best by more than the
 tolerance.
 
-The mathematically identical centred form avoids the cancellation. Let
+The mathematically identical centred form reduces the cancellation. (Task 4
+measured that it does not remove it: the f32 estimate is still off by up to
+about 0.63 grey² on textured blocks, which is why the GPU returns finalists and
+the host re-ranks them in f64, D11. Centred moments stay because they keep the
+error bound ε of D11 small, and so keep unresolved blocks rare: the raw form
+has terms of about 4×10⁶ that the bound would have to cover.) Let
 ā = Σa/n, b̄ = Σb/n, a′ = a − ā, b′ = b − b̄, `Saa_c = Σa′²`, `Sbb_c = Σb′²`,
 `Sab_c = Σa′b′` (= Σa′b, because Σa′ = 0). Then:
 
@@ -162,47 +176,64 @@ to evaluate E. Details that must match fit.ts:
   is exact for n = 64, so every a′ is 0.
 
 `fitmirror.ts` implements this form in f64 and in a `Math.fround` mirror, and
-Vitest proves (a) it agrees with `fit()` and (b) the f32 mirror stays within a
-stated bound of the f64 value, before any WGSL is written (R8).
+Vitest proves (a) it agrees with `fit()` and (b) the f32 mirror stays within the
+derived bound ε₀ + ρ·E of the f64 value (D11), before any WGSL is written (R8).
 
-The `docs/decisions/` entry for this (task 13) records that the GPU error is
-evaluated in centred form, and why.
+The `docs/decisions/` entry for this (task 13) records the centred-moment
+evaluation, the host re-rank and the completeness check together (D11).
 
 ### D4. Search kernel layout
 
 Workgroup size 256 (constant `WG_SIZE`, the default-limit maximum). One
 workgroup per range block. `Params.rangeCount` and a 2D dispatch (R3.4) lift
-the 65 535-per-dimension limit; a workgroup whose linear index is ≥ rangeCount
-returns **before** any barrier, uniformly for the whole workgroup.
+the 65 535-per-dimension limit. Each dispatch has `offset` and `count` in a small
+per-dispatch uniform (R3.6); the linear range index is
+`r = offset + y·dispatchX + x`, and a workgroup with `r ≥ offset + count`
+(the dispatch end, not only `rangeCount`) returns **before** any barrier,
+uniformly for the whole workgroup. Using only `rangeCount` would let a
+workgroup past the end of a shorter dispatch write into the next dispatch's
+range.
 
-Workgroup memory (bytes, `workgroupMemoryBytes(8, 256)` = 5 120 of 16 384):
+Each invocation keeps a local **sorted top-4** (`TOPK = 4`) of (err, key) pairs
+under `better` (D5) during its strided domain walk; the workgroup reduction
+merges these lists. The kernel no longer quantises for the output: it still
+computes sQ, oQ internally because the f32 error E is evaluated at the
+quantised codes, but it returns only (key, err) per finalist. The host
+recomputes the codes exactly (D11).
+
+Workgroup memory (bytes, `workgroupMemoryBytes(8, 256)` = 10 240 of 16 384):
 
 | Variable | Type | Size |
 |---|---|---|
 | `bCopies` | `array<f32, 512>`: 8 isos × 64 px, centred b′ | 2 048 |
-| `redErr` | `array<f32, 256>` | 1 024 |
-| `redKey` | `array<u32, 256>`: `domainIndex << 3 \| iso` | 1 024 |
-| `redFit` | `array<u32, 256>`: `sQ \| oQ << 16` | 1 024 |
+| `redErr` | `array<f32, 1024>`: 256 slots × 4 finalists | 4 096 |
+| `redKey` | `array<u32, 1024>`: `domainIndex << 3 \| iso`, same layout | 4 096 |
+
+Formula: `8·rangeSize²·4 + workgroupSize·TOPK·8`. `redFit` is gone (the s/o codes
+are not needed from the GPU). The worst case in the tested grid, range 16 with
+workgroup 256, is exactly 16 384, which still fits the default limit; the
+default configuration leaves about 6 KB spare.
 
 Bindings (group 0): `0` uniform `Params`; `1` `image` (storage, read);
 `2` `half` (storage, read); `3` `domainStats` (`array<vec2<f32>>` = mean, Saa_c);
 `4` `rangeStats` (`array<vec2<f32>>` = mean, Sbb_c); `5` `invMaps`
-(`array<u32, 512>`); `6` `results` (`array<vec4<u32>>`, read_write). That is 6
-storage buffers, under the default `maxStorageBuffersPerShaderStage` of 8.
+(`array<u32, 512>`); `6` `results` (`array<vec4<u32>>`, read_write, two vec4 per
+range = 32 B); `7` uniform `Dispatch` (`offset`, `count`). That is 6 storage
+buffers, under the default `maxStorageBuffersPerShaderStage` of 8.
 
 Kernel in pseudocode (the real file carries the L3 comments, R12):
 
 ```pascal
 ENTRY search(workgroup_id, local_invocation_index lid)
-  r ← linear range index from workgroup_id and dispatchX
-  IF r ≥ rangeCount THEN RETURN                       // uniform per workgroup, before barriers
+  r ← dispatch.offset + workgroup_id.y · dispatchX + workgroup_id.x
+  IF r ≥ dispatch.offset + dispatch.count THEN RETURN // dispatch end; uniform, before barriers
   // load phase: 512 writes shared by 256 invocations (2 each)
   FOR idx IN {lid, lid+256} DO
     k ← idx / 64 ; j ← idx % 64
     bCopies[idx] ← image[range pixel invMaps[k·64 + j]] − rangeMean[r]
   END FOR
   workgroupBarrier()                                   // B1: copies complete before any read
-  best ← (err = +INF, key = 0xFFFFFFFF, fit = 0)
+  top[0..3] ← sentinel (err = +INF, key = 0xFFFFFFFF)  // sorted best first under better
   FOR d ← lid TO domainCount−1 STEP 256 DO             // ascending d per invocation
     acc[0..7] ← 0
     FOR j ← 0 TO 63 DO                                 // domain pixel read ONCE
@@ -210,21 +241,28 @@ ENTRY search(workgroup_id, local_invocation_index lid)
       FOR k ← 0 TO 7 DO acc[k] += a · bCopies[k·64 + j] END FOR
     END FOR
     FOR k ← 0 TO 7 DO
-      (sQ, oQ, E) ← centredFit(acc[k], domainStats[d], rangeStats[r])
-      IF better((E, d·8+k), (best.err, best.key)) THEN best ← (E, d·8+k, sQ|oQ<<16) END IF
+      E ← centredErrorF32(acc[k], domainStats[d], rangeStats[r])  // at the quantised codes
+      insert (E, d·8+k) into top under better       // drop if not better than top[3]
     END FOR
   END FOR
-  redErr[lid], redKey[lid], redFit[lid] ← best
-  workgroupBarrier()                                   // B2: all 256 partial winners written
-  FOR s ← 128 DOWNTO 1 STEP /2 DO                      // tree reduction
-    IF lid < s AND better(slot lid+s, slot lid) THEN slot lid ← slot lid+s END IF
+  write top[0..3] into redErr/redKey slots 4·lid .. 4·lid+3
+  workgroupBarrier()                                   // B2: all 256 partial top-4 lists written
+  FOR s ← 128 DOWNTO 1 STEP /2 DO                      // tree reduction of top-4 lists
+    IF lid < s THEN
+      merge slot lid's list with slot lid+s's list      // two sorted 4-lists, keep best 4
+    END IF
     workgroupBarrier()                                 // B3: step done before next halving
   END FOR
-  IF lid = 0 THEN results[r] ← (redKey[0], redFit[0], bitcast(redErr[0]), 0) END IF
+  IF lid = 0 THEN results[2r], results[2r+1] ← 4 × (key, bitcast(err)) from slot 0 END IF
 ```
 
-`better(x, y)` is the strict order of D5. Barriers are in uniform control flow
-(never inside the `IF lid < s`), which WGSL requires.
+`better(x, y)` is the strict order of D5. The merge walks the two sorted lists
+with two cursors and takes the better head four times; with distinct keys the
+result is exactly the first 4 of the sorted union (Property 16). Barriers are in
+uniform control flow (never inside the `IF lid < s`), which WGSL requires. The
+same-step read of slot `lid+s` and write of slot `lid` never overlap because
+`lid < s` implies the written slots (4·lid..4·lid+3) are disjoint from the read
+slots (4·(lid+s)..), and the next step reads only after B3.
 
 Reads of `bCopies[k·64 + j]` use the same address in every invocation at a given
 step (a broadcast), so the shared-memory reads do not bank-conflict. This goes
@@ -239,15 +277,24 @@ independent of reduction shape and equals a sequential scan keeping the first
 strict minimum, which is exactly what `encodePlane` does (it replaces only on a
 strictly smaller error while scanning domains ascending, isos 0–7).
 
-Honest limit: the GPU compares f32 estimates, the CPU compares f64 values.
-Near-ties that the CPU resolves by a 10⁻¹⁵ difference can resolve the other
-way on GPU. Per brief §5.6 Q4 that is still correct, which is why the oracle
-compares errors (D6). Exact ties are checked only where they are exact in f32 as
-well: a constant image (all products are 0) and an image tiled with period 8
-(all domains identical content, same arithmetic), where the expected winner has
-domain index 0. Iso-ties between different permutations of the same copy may
-differ in the last f32 bit because the summation order differs, so the page does
-not assert on the iso of those; the comparator property covers it host-side.
+The same strict order drives the per-invocation top-4 insertion, the top-4
+merge and the host re-rank, where it is applied to the exact f64 errors of the
+finalists with the CPU's rule (strictly smaller error wins; ties go to the lower
+key). The top-4 of the reduction equals the sequential top-4 under `better`
+(Properties 10, 16).
+
+Honest limit: the kernel ranks f32 estimates and the CPU ranks f64 values, so
+the kernel's order is only reliable to within ε (D11). The final choice is made
+on the host in f64 among the finalists, so near-ties between finalists resolve
+as on the CPU; candidates the kernel mis-ranks outside the top 4 are caught by
+the completeness check. Exact ties are checked on `/selftest` where they are
+exact in f32 as well: a constant image (all products are 0) and an image tiled
+with period 8 (all domains identical content, same arithmetic), where the
+expected winner has domain index 0. Iso-ties between different permutations of
+the same copy may differ in the last f32 bit because the summation order
+differs, so the finalists can be any 4 of the tied candidates; the host re-rank
+then picks the lowest key among the finalists, which on a constant image is
+(0, 0) because keys 0–3 are always finalists there.
 
 ### D6. The oracle compares errors, in f64, recomputed from pixels
 
@@ -273,12 +320,22 @@ a real regression.
 The oracle never compares chosen domains or isos (brief §5.6 Q4), except in the
 two exact-tie cases of D5.
 
-### D7. collageRms is recomputed on the host
+With the host exact refit and the completeness check (D11) the f32 `o` noise that
+motivated the absolute term no longer reaches the result, so the bound is kept
+as headroom, not as an expected allowance: both constants stay at their values
+and are not loosened. The oracle additionally reports `differingBlocks`, the
+number of blocks where the GPU result's exact f64 error differs from the CPU's at
+all (R7.5, R7.9). Expected value: 0 for all blocks except exact-tie cases that
+resolve to an equal-error pair; any other nonzero count is a finding even when
+the bound passes.
 
-The record carries the GPU's f32 E, but `Transform.collageRms` is filled from an
-f64 recomputation of E at the chosen transform (the same direct sum as D6). The
-confidence value then does not inherit f32 noise, and equals what the CPU would
-report for that transform. Cost: 4 096 blocks × 64 pixels for a 512×512 image.
+### D7. (superseded by D11) collageRms and codes come from the exact refit
+
+Before D11 the host recomputed only `collageRms` from the f32 winner's codes.
+Now `sQ`, `oQ` and `collageRms = sqrt(E/64)` all come from `fit()` on exact f64
+moments of the chosen (domain, iso) (R15.1, R7.8), so they equal what the CPU
+reports for that pair. Cost: finalists 4 per block, plus a full scan for
+unresolved blocks only.
 
 ### D8. Device, limits, errors
 
@@ -341,7 +398,7 @@ shaders, so `server.fs.allow` is set to the repository root.
 The page runs the case list sequentially, renders a table
 (`data-testid="selftest-table"`), and publishes
 `window.__selftest = { status: "running" | "done", env, cases: CaseResult[] }`.
-`CaseResult = { name, ok, detail, maxRatio, blocks, absAllowanceBlocks, gpuMs, cpuMs }`.
+`CaseResult = { name, ok, detail, maxRatio, blocks, absAllowanceBlocks, differingBlocks, unresolvedBlocks, gpuMs, cpuMs }`.
 
 Playwright (`@playwright/test`, `channel: "chrome"`, `headless: false`,
 `--enable-unsafe-webgpu`) opens `/selftest`, waits for `status === "done"`, and
@@ -353,6 +410,111 @@ webServer entry starts `pnpm dev` (reusing a running server).
 The page accepts `?forceFallback=<code>` so the fallback path (R2) is exercised
 by Playwright on a machine that does have WebGPU.
 
+### D11. Top-4 finalists, host exact re-rank, completeness check
+
+**Problem (task 4, Property 12 measurement).** The centred f32 error
+`E = Sbb_c − 2·s·Sab_c + s²·Saa_c + n·δ²` still cancels terms of about 1e5 on
+textured blocks. Of 20 000 random pairs, 8 454 had an f32 error more than 1e-3
+absolute from the f64 value, up to about 0.63 grey². A kernel that returns only
+its f32 argmin can pick a candidate whose exact error exceeds the CPU best by
+about twice that, which fails the oracle bound (1e-4 relative + 1e-2 absolute)
+on blocks with small E.
+
+**Decision (author).** The GPU returns finalists; the host decides.
+
+1. **Top-4 kernel.** Each invocation keeps a sorted top-4 under `better` (D5);
+   the workgroup reduction merges sorted 4-lists in a halving tree. Output: per
+   range 4 × (key u32, f32 error bits) = 32 B, best first, sentinel
+   `(0xFFFFFFFF, +∞)` in unused slots. No s/o codes, no ε in the record.
+   Workgroup memory 10 240 B (D4).
+2. **Host exact refit** (`refit.ts`). For each finalist the host recomputes
+   Σa, Σb, Σa², Σb², Σab from the original pixels exactly as `encodePlane`
+   (shrunk domain by `downsample2x`, `forwardMap(iso, 8)` pairing, same
+   accumulation order) and calls `fit()`. The finalist's error is then the
+   CPU's value for that pair. The host picks the best with the CPU's rule
+   (strictly smaller error; ties to the lower (domain index, iso)). `sQ`, `oQ`,
+   `collageRms` come from that fit.
+3. **Completeness check.** Let est₁ ≤ … ≤ est₄ be the finalists' f32 estimates
+   and ε the bound below, computed on the host from f64 statistics (not from
+   the record). If `est₄ − est₁ ≤ 2ε`, the true best might lie outside the
+   finalists, and the block is **unresolved**: the host scans every (domain,
+   iso) for that range with the exact moments and the CPU's rule (the loop body
+   of `encodePlane` for one block, re-implemented in `refit.ts` because
+   `src/core` is unchanged, R14.3). Unresolved counts are reported (R15.4).
+
+   *Why it is complete.* Suppose every candidate's estimate satisfies
+   `|est − exact| ≤ ε`. A candidate c outside the finalists has `est_c ≥ est₄`
+   under the order, so `exact_c ≥ est₄ − ε`. The best finalist has
+   `exact ≤ est₁ + ε`. If `est₄ − est₁ > 2ε` then `exact_c >` best finalist's
+   exact error, strictly, so c is neither better nor tied, and the best
+   finalist is the CPU's best (Property 17).
+
+**The bound ε (derived).** Notation: u = 2⁻²⁴; γₖ = k·u / (1 − k·u); n = 64;
+sMax, `h = 2·sMax/31` (s step), `δ̂ = oAbsMax/127` (half the o step, about 2.008,
+the largest |δ| when o is not clamped); `A` = Saa_max, the largest Saa_c over all
+domains of the image (candidates differ in Saa_c, ε must cover every one);
+`B` = this block's Sbb_c; both computed in f64 on the host.
+
+Statistics errors (f32 passes, first-order, worst case):
+
+```
+μ   = γ_{n+1} · 255                       // error of an f32 mean of 64 pixels
+ΔS  = γ_{n+2} · √(A·B) + n·μ²             // Sab_c: Σ|a'b'| ≤ √(Saa_c·Sbb_c) (Cauchy-Schwarz)
+ΔA  = γ_{n+2} · A      + n·μ²             // Saa_c
+ΔB  = γ_{n+2} · B      + n·μ²             // Sbb_c
+Δδ  = (1 + sMax) · μ + 4u · 510           // δ = s·ā + o − b̄ in f32
+```
+
+The n·μ² terms appear because a mean error m shifts Σ(x − x̄ − m)² by n·m²
+(the first-order term vanishes since Σx′ = 0).
+
+Evaluation of E at the codes the f32 path chose (|s| ≤ sMax, `|S| ≤ √(A·B)`):
+
+```
+ε₀ = SAFETY · [ ΔB + 2·sMax·ΔS + sMax²·ΔA        // propagated statistics error
+              + γ₆ · (B + 2·sMax·√(A·B) + sMax²·A + n·δ̂²)   // rounding of the 4-term sum
+              + 2·n·δ̂·Δδ ]                       // rounding of δ inside n·δ²
+ρ  = SAFETY · γ₆                                  // relative term for clamped o (|δ| > δ̂),
+                                                  // where n·δ² ≤ E bounds that term by E itself
+ε  = ε₀ + ρ · est₄
+```
+
+`SAFETY = 2` is a named constant. For the worst case (A = B ≈ 10⁶) ε₀ is about
+35 grey² with these constants; for typical photo blocks with A, B around 10⁵ it
+is a few grey². The relative term makes ε monotone in est, so `est_c ≥ est₄`
+gives `est_c(1 − ρ) − ε₀ ≥ est₄(1 − ρ) − ε₀`, and the rule
+`est₄ − est₁ ≤ 2ε` is sufficient for the argument above.
+
+**Assumption A1 (stated, not proved).** The bound covers the f32 evaluation
+error *at the codes the f32 path chose*. It does not cover a **code flip**: when
+s* (or o) is within the f32 error of a rounding boundary, the f32 and f64 paths
+pick adjacent codes, and the two errors then differ by up to `n·δ̂² ≈ 258` grey²
+(the o-rounding residual is not continuous across an s-code change). A bound
+that covered flips soundly would make ε about 260 and nearly every textured
+block unresolved. We instead assume that a flipped candidate that is also within
+2ε of the best does not occur outside the finalists, and make a violation
+visible: a flipped finalist is repaired by the exact refit; a flipped
+non-finalist would need est within about 260 of the best and then shows up as an
+oracle failure or as differing blocks with zero unresolved (R15.8). Task 4
+measures the flip rate and magnitude on random and structured pairs and reports
+it (a measurement, not a proof). If the measurement or a `/selftest` case
+contradicts A1, the fallback is an ambiguity penalty in the kernel (rank
+candidates whose s or o is within a margin of a rounding boundary as if lowered
+by `n·δ̂²`, so they always become finalists); that is not built unless needed.
+
+**Consequences.**
+- R8.2 / Property 12 become the ε statement; the old 1e-6 relative + 1e-3
+  absolute claim is withdrawn (it is false, task 4).
+- `search.wgsl` loses `redFit`; the record is 32 B per range.
+- Exact result: with the refit and the completeness check, a resolved block's
+  chosen error equals the CPU's best, so the oracle bound is met with the
+  reported difference count expected to be 0, ties aside.
+- Cost: 4 exact refits per block (4 096 × 4 × 64 pixel pairs at 512×512) plus
+  unresolved scans (each about 4 000 domains × 8 isos × 64 pixels, so it
+  matters if more than a few percent of blocks are unresolved; the count is
+  reported, and the 512 case records it).
+- The `docs/decisions/` entry (task 13) records D3 and D11 together.
+
 ## Testing strategy
 
 - **Vitest + fast-check (Node)**: one property per `[P]` criterion on the pure
@@ -360,7 +522,10 @@ by Playwright on a machine that does have WebGPU.
   use `fc.float` with `noNaN`, values in [0, 255]. Device tests use fakes.
 - **Example tests (Node)**: `requestGpuDevice` against fakes for each failure
   code; `search.wgsl` comment lint (every `workgroupBarrier()` is preceded by a
-  comment naming why; required L3 section markers present); record size is 16 B.
+  comment naming why; required L3 section markers present, including the top-4
+  merge and the "why finalists" comment); per-range record size is 32 B; a
+  synthetic 4-or-fewer-candidate list is never unresolved; a flip-rate
+  measurement for A1 (reported, not asserted).
 - **GPU oracle (`/selftest`, `pnpm test:gpu`)**: stats-vs-CPU cases, then the
   encoder oracle on random and structured images (constant, tiled-8, gradient,
   high-contrast noise, near-flat), sizes 32 → 256, plus a 512 timing case.
@@ -388,20 +553,37 @@ by Playwright on a machine that does have WebGPU.
   raise it.
 - Every transform from the GPU encoder satisfies `|s| ≤ sMax < 1`, codes within
   `[0, 2^bits − 1]`, and the rectangle (rx, ry, 8) lies inside the image.
-- Per-block GPU error ≤ CPU best × (1 + 1e-4) (+ the absolute allowance of D6).
+- Per-block GPU error ≤ CPU best × (1 + 1e-4) (+ the absolute allowance of D6);
+  with D11 the exact error is expected to equal the CPU's, and the page counts
+  every block where it does not.
+- Every returned transform's `sQ`, `oQ`, `collageRms` equal `fit()` on the exact
+  moments of its (domain, iso) (R15.1).
 - `decode.wgsl` is not touched or created here.
 
 ## Open questions
 
-1. **ORACLE_ABS_TOL = 1e-2 grey²** is a proposal derived from f32 precision of `o`
-   (D6). Needs the author's sign-off, since the seed states a purely relative
-   1e-4.
-2. **Centred-moment arithmetic (D3)** deviates from fit.ts's raw-moment
-   arithmetic while keeping the same quantisation, clamping and (mathematically)
-   the same error. The seed says "must match fit.ts exactly"; this reading
-   matches the quantities exactly but not the floating-point evaluation order.
-   Confirm, then record as a decision.
+1. **ORACLE_ABS_TOL = 1e-2 grey²** (D6) is kept unchanged; with D11 it is
+   headroom rather than an expected allowance. The seed states a purely relative
+   1e-4. Sign-off remains with the author.
+2. **Centred-moment arithmetic (D3)** is kept for the kernel's estimate; the
+   final error now comes from `fit()` on exact moments (D11), so the seed's
+   "must match fit.ts exactly" holds for every returned transform. Resolved by
+   D11; record as a decision in task 13.
 3. **URL form**: `/selftest` (rewritten) vs `/selftest.html`. Design assumes both work.
+4. **Unresolved-block rate is unmeasured.** ε is a worst-case bound (about 35
+   grey² at A = B = 10⁶, a few grey² for typical photo blocks). If the gap
+   between the best and fourth f32 estimate is often below 2ε on textured
+   images, many blocks fall back to the slow host scan. Levers if so: (a) the
+   sharper one-sided rule `est₄ − ε > min exact error of the finalists`, which is
+   implied by the current rule and never marks more blocks unresolved; (b)
+   K = 8 finalists, which needs workgroup size 128 to stay under 16 KB; (c)
+   a per-candidate ε using each candidate's own Saa_c. Decide after the 512 case.
+5. **Assumption A1 (code flips)** is stated, not proved (D11). Confirm that
+   measuring it (task 4) and the oracle (task 11) is acceptable, or ask for the
+   kernel ambiguity penalty up front.
+6. **ε is computed on the host** from f64 `A = Saa_max` and `B = Sbb_c`, not
+   returned by the kernel, so the record stays 32 B and the formula lives in one
+   tested TypeScript function.
 
 ## Correctness Properties
 
@@ -432,14 +614,18 @@ dimension ≤ the limit and no dispatch covering more than the cap.
 ### Property 3: Workgroup coordinates round-trip
 
 For any range count and dispatch width, mapping (x, y) to the linear range index
-and back round-trips, and every index ≥ count is identified as out of range.
+and back round-trips, and every index ≥ count is identified as out of range. For
+any dispatch plan with several dispatches, the out-of-range test of a workgroup
+uses `offset + count` of its own dispatch: the workgroups judged in range over
+all dispatches are exactly `0..count−1`, each once.
 
-**Validates: Requirements 3.5**
+**Validates: Requirements 3.5, 3.6**
 
 ### Property 4: Workgroup memory formula and budget
 
 For any range size in {4, 8, 16} and workgroup size in {64, 128, 256},
-`workgroupMemoryBytes = 8·rangeSize²·4 + workgroupSize·12` and is ≤ 16 384.
+`workgroupMemoryBytes = 8·rangeSize²·4 + workgroupSize·TOPK·8` with `TOPK = 4`
+and is ≤ 16 384 (equal to 16 384 at range 16, workgroup 256).
 
 **Validates: Requirements 4.1**
 
@@ -465,11 +651,13 @@ length is a multiple of 16 bytes.
 
 **Validates: Requirements 5.1**
 
-### Property 8: Result record round-trip
+### Property 8: Finalist record round-trip
 
-For any valid record (domain index, iso, sQ, oQ within range, f32 error),
-`unpackRecord(packRecord(r))` equals r, and the (dx, dy) recovered via the domain
-grid equals the origin of that index.
+For any valid finalist list of one range block (1 to 4 candidates sorted best
+first, each with domain index, iso and f32 error; unused slots hold the
+sentinel), `unpackFinalists(packFinalists(l))` equals l, the packed length is 32
+bytes, and the (dx, dy) recovered via the domain grid equals the origin of each
+index.
 
 **Validates: Requirements 5.2, 5.3, 5.4**
 
@@ -481,11 +669,14 @@ domain index, then lower iso) is better.
 
 **Validates: Requirements 9.1**
 
-### Property 10: Reduction shape does not change the winner
+### Property 10: Reduction shape does not change the result
 
 For any list of candidates with distinct keys and any binary-tree reduction order,
 including the GPU halving pattern over a power-of-two workgroup padded with +∞
-sentinels, the winner equals the sequential first-strict-minimum scan.
+sentinels, the winner equals the sequential first-strict-minimum scan. The same
+holds for the top-4 variant: the halving reduction in which each invocation keeps
+a sorted top-4 over its strided share and each step merges two sorted 4-lists
+returns exactly the sequential top-4 under `better`.
 
 **Validates: Requirements 9.2, 9.3**
 
@@ -498,15 +689,22 @@ boundary, an error within that tolerance. A constant a gives s code 16.
 
 **Validates: Requirements 8.1, 8.3**
 
-### Property 12: f32 centred arithmetic meets the oracle precision
+### Property 12: f32 centred error stays within the derived bound ε
 
-For any blocks a and b in [0, 255], the `Math.fround` emulation of the GPU
-arithmetic gives an error within 1e-6 relative plus 1e-3 absolute of the f64
-centred value.
+For any blocks a and b in [0, 255] (including constant, near-flat, high-contrast
+and clamped-o cases), let E_f32 be the `Math.fround` emulation's error at the
+codes it chose and E_f64 the f64 centred error at those same codes. Then
+`|E_f32 − E_f64| ≤ ε₀(Saa_c, Sbb_c) + ρ · E_f32`, with ε₀ and ρ as defined in D11.
+The property also asserts `ε₀(A, B)` is non-decreasing in A and B (so the image
+maximum A is a valid bound for every domain). This replaces the withdrawn
+1e-6 relative + 1e-3 absolute claim. Code flips (assumption A1) are excluded
+from this property and measured separately.
 
 **Validates: Requirements 8.2**
 
 ### Property 13: Oracle verdict is determined by errors and the bound
+(the comparison also reports `differingBlocks`, the number of blocks whose f64
+errors differ at all, which is 0 when a candidate equals the CPU encoding)
 
 For any image, any CPU encoding and any candidate encoding, the oracle passes the
 CPU encoding against itself, passes a candidate when every block's error is
@@ -531,9 +729,39 @@ repeated calls, and every pixel is in [0, 255].
 
 **Validates: Requirements 13.6, 7.7**
 
+### Property 16: Merging sorted top-4 lists gives the top-4 of the union
+
+For any two lists, each sorted under `better`, with at most 4 candidates and
+distinct keys across both (padded with sentinels), the merge returns the first 4
+elements of the sorted union.
+
+**Validates: Requirements 9.5**
+
+### Property 17: Completeness rule
+
+For any list of candidates with exact errors and f32 estimates, and any ε ≥ 0
+such that `|est − exact| ≤ ε` for every candidate (noise injected by the
+generator, bounded by ε, including the case ε = 0), if the four best estimates
+under `better` satisfy `est₄ − est₁ > 2ε`, then the candidate with the smallest
+exact error (ties by lower key) is among those four.
+
+**Validates: Requirements 15.3, 15.6**
+
+### Property 18: Host refit equals the CPU encoder
+
+For any small image (16 to 32 pixels per side, noise, smooth, flat and tiled
+kinds) and any range block, the exact scan of `refit.ts` over all (domain, iso)
+returns the same `dx`, `dy`, `iso`, `sQ`, `oQ` and `collageRms` as the
+corresponding transform of `encodePlane`, and for any single (domain, iso) the
+`fit()` error from the host moments equals the CPU's error for that pair
+(identical accumulation order, so exact equality).
+
+**Validates: Requirements 15.1, 15.2, 15.4, 15.7, 7.8**
+
 ### Example-based and GPU checks (not properties)
 
 `requestGpuDevice` failure codes against fakes (R1.1–R1.3, R1.5–R1.8);
 `encodeAuto` fallback and `?forceFallback` (R2); stats passes vs CPU (R6); GPU
-oracle cases and exact-tie cases (R7, R9.4); timings and environment (R10);
-`search.wgsl` comment lint (R12); Playwright driver (R13).
+oracle cases, exact-tie cases and the differing/unresolved block counts (R7,
+R9.4, R15.4, R15.8); timings and environment (R10); `search.wgsl` comment lint
+(R12); Playwright driver (R13); the flip-rate measurement for assumption A1 (D11).

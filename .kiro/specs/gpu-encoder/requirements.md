@@ -14,10 +14,19 @@ greyscale, fixed 8×8 ranges, default `EncodeParams`, matching `encodePlane` in
 decoder is `gpu-decoder` (`decode.wgsl` is author-owned and not part of this
 spec).
 
-"Correct" means: per range block, the error of the GPU's chosen transform,
-recomputed in f64 from the pixels, is within 1e-4 relative of the CPU's best
-error. The oracle compares **errors, not chosen transforms**: the GPU may pick a
-different domain than the CPU and still be correct (§5.6 Q4).
+"Correct" means: per range block, the error of the GPU encoder's chosen
+transform, recomputed in f64 from the pixels, is within 1e-4 relative of the
+CPU's best error. The oracle compares **errors, not chosen transforms**: the GPU
+may pick a different domain than the CPU and still be correct (§5.6 Q4).
+
+Because an f32 error estimate still cancels terms of about 1e5 on textured
+blocks (off by up to about 0.63 grey² in the task 4 measurement), the kernel
+does not pick the winner. It returns its 4 best candidates ("finalists") per
+range block by f32 estimate; the host re-fits each finalist in f64 with
+`fit()` from `src/core/fit.ts`, picks the best with the CPU's rule, and checks
+a bound ε on the f32 error to detect blocks where the true best might lie
+outside the finalists. Those **unresolved** blocks are searched exactly on the
+host (design D11).
 
 `search.wgsl` is written by agents but the author must be able to explain it line
 by line (learning track L3), so explanatory comments are a requirement (R12).
@@ -32,9 +41,19 @@ Playwright (`pnpm test:gpu`) and are not run by `pnpm test`.
 - **Device_Module**: `src/gpu/device.ts` (`requestGpuDevice`).
 - **Layout**: `src/gpu/layout.ts`, pure geometry and dispatch helpers.
 - **Buffers**: `src/gpu/buffers.ts`, pure size, limit and packing helpers.
-- **Candidate_Order**: `src/gpu/candidate.ts`, the (error, key) ordering.
-- **Fit_Mirror**: `src/gpu/fitmirror.ts`, the centred-moment fit in f64 and f32.
+- **Candidate_Order**: `src/gpu/candidate.ts`, the (error, key) ordering, the
+  top-K merge and the reduction mirrors.
+- **Fit_Mirror**: `src/gpu/fitmirror.ts`, the centred-moment fit in f64 and f32,
+  and the error bound ε.
+- **Refit**: `src/gpu/refit.ts`, pure host code: exact moments for a
+  (range, domain, iso), the f64 re-rank of finalists, the completeness check and
+  the exact per-block scan.
 - **Oracle**: `src/gpu/oracle.ts`, the GPU-vs-CPU verdict functions.
+- **Finalist**: one of the K = 4 best (domain, iso) candidates of a range block
+  by f32 estimate, as returned by the search kernel (`TOPK = 4`).
+- **ε**: the per-block bound on |E_f32 − E_exact| defined in design D11.
+- **Unresolved block**: a range block for which the completeness check cannot
+  show that the exact best candidate is among its finalists.
 - **Selftest_Page**: `src/app/selftest.html` and `selftest.ts`, served at `/selftest`.
 - **Key**: `domainIndex · 8 + iso`, the tie-break value of a candidate.
 - **Fallback_Code**: one of `no-webgpu`, `no-adapter`, `device-request-failed`,
@@ -117,7 +136,12 @@ shader to be proven, so a wrong offset cannot hide in a shader.
    covering more than the cap.
 5. **[P]** FOR ANY range count, mapping a workgroup (x, y) to the linear range
    index `offset + y·dispatchX + x` and back SHALL round-trip, and indices ≥
-   count SHALL be identifiable as out-of-range.
+   count SHALL be identifiable as out-of-range. FOR ANY dispatch plan with more
+   than one dispatch, the out-of-range test SHALL use the dispatch end
+   (`offset + count` of that dispatch), so a workgroup of a later dispatch is
+   never skipped and a workgroup past the end of its own dispatch never writes.
+6. THE GPU_Encoder SHALL pass each dispatch's `offset` and `count` to the search
+   kernel in a small per-dispatch uniform buffer.
 
 ### R4 — Workgroup memory and buffer sizing (pure)
 
@@ -126,8 +150,11 @@ guessed, so the search kernel stays under the default 16 KB limit (`gpu.md`).
 
 #### Acceptance criteria
 1. **[P]** FOR ANY range size in {4, 8, 16} and workgroup size in {64, 128, 256},
-   `workgroupMemoryBytes` SHALL equal `8 · rangeSize² · 4 + workgroupSize · 12`, and
-   SHALL be ≤ 16 384 for every such combination (so the default limit suffices).
+   `workgroupMemoryBytes` SHALL equal
+   `8 · rangeSize² · 4 + workgroupSize · TOPK · 8` with `TOPK = 4` (each slot
+   holds an f32 error and a u32 key per finalist), and SHALL be ≤ 16 384 for
+   every such combination (so the default limit suffices; range 16 with
+   workgroup 256 is exactly 16 384, and the default 8 and 256 is 10 240).
 2. THE Buffers module SHALL compute `requiredLimits(width, height, params)`
    covering workgroup invocations, workgroup size X, workgroup storage size,
    storage buffers per stage, and the largest storage buffer size.
@@ -135,7 +162,8 @@ guessed, so the search kernel stays under the default 16 KB limit (`gpu.md`).
    second (same params), every required limit for the first SHALL be ≤ the
    corresponding limit for the second.
 4. THE GPU_Encoder SHALL perform exactly one `mapAsync` readback per encode, on a
-   single staging buffer holding `rangeCount · 16` bytes.
+   single staging buffer holding `rangeCount · 32` bytes (4 finalist records of
+   8 bytes per range block).
 
 ### R5 — Parameter and record packing (pure)
 
@@ -146,14 +174,20 @@ packing mistake cannot corrupt results silently.
 1. **[P]** FOR ANY valid `Params` (image size, stride, quantisation, counts,
    dispatch width), `unpackParams(packParams(p))` SHALL equal p, and the packed
    byte length SHALL be a multiple of 16.
-2. **[P]** FOR ANY valid record (domain index, iso 0–7, sQ, oQ within
-   `2^bits − 1`, f32 error), `unpackRecord(packRecord(r))` SHALL equal r, and
-   the (dx, dy) recovered through the domain grid SHALL equal the origin of that
-   domain index.
-3. THE Buffers module SHALL produce `Transform[]` from a readback `Uint32Array`
-   with `rx`, `ry` on the 8×8 range grid in raster order, `size` 8, and `dx`, `dy`
-   from the domain grid.
-4. THE result record SHALL be 16 bytes: key, `sQ | oQ << 16`, f32 error bits, reserved.
+2. **[P]** FOR ANY valid finalist list of one range block (1 to 4 candidates,
+   each with domain index, iso 0–7 and f32 error, sorted best first under the
+   Candidate_Order, remaining slots holding the sentinel), `unpackFinalists(packFinalists(l))`
+   SHALL equal l, and the (dx, dy) recovered through the domain grid SHALL equal
+   the origin of each domain index.
+3. THE Buffers module SHALL produce, from a readback `Uint32Array`, the finalist
+   lists of every range block in raster order of the 8×8 range grid; the Refit
+   module SHALL turn finalists into `Transform[]` with `rx`, `ry` on that grid,
+   `size` 8, and `dx`, `dy` from the domain grid.
+4. THE per-range result SHALL be 32 bytes: 4 finalist records of 8 bytes each,
+   sorted best first, each being `key` (u32, `domainIndex · 8 + iso`) followed by
+   the f32 error bits; an unused slot SHALL hold key `0xFFFFFFFF` and error
+   `+∞`. THE record SHALL NOT carry s or o codes (the host recomputes them
+   exactly, R15.1) and SHALL NOT carry ε (the host computes it, R15.3).
 
 ### R6 — Pre-search passes: downsample and statistics
 
@@ -187,12 +221,15 @@ the CPU's, so the GPU encoder can replace it.
    transform as Σ(s·a + o − b)² in f64, directly from the original pixels and
    the dequantised s and o, and likewise for the CPU's transform.
 3. FOR EACH range block on each `/selftest` image, THE GPU_Encoder SHALL satisfy
-   `gpuErr ≤ cpuErr · (1 + 1e-4) + ORACLE_ABS_TOL`, with `ORACLE_ABS_TOL` a named
-   constant (proposed 1e-2 grey levels²; see design Open questions).
+   `gpuErr ≤ cpuErr · (1 + ORACLE_REL_TOL) + ORACLE_ABS_TOL`, with
+   `ORACLE_REL_TOL = 1e-4` and `ORACLE_ABS_TOL = 1e-2` grey levels² as named
+   constants. These bounds SHALL NOT be loosened to make a case pass.
 4. THE Oracle SHALL NOT require the GPU's chosen domain or isometry to equal the
    CPU's, except in the exact-tie cases of R9.4.
-5. THE Selftest_Page SHALL report, per case, the worst `gpuErr / cpuErr` ratio and
-   the number of blocks that needed the absolute allowance.
+5. THE Selftest_Page SHALL report, per case, the worst `gpuErr / cpuErr` ratio,
+   the number of blocks that needed the absolute allowance, the number of blocks
+   whose exact error differs from the CPU's at all (`gpuErr ≠ cpuErr` in f64),
+   and the number of unresolved blocks (R15.4).
 6. **[P]** FOR ANY image, any CPU encoding and any candidate encoding, THE Oracle
    SHALL pass the candidate when every block's error is within the R7.3 bound,
    SHALL pass the CPU encoding against itself, and SHALL fail a candidate in
@@ -200,8 +237,14 @@ the CPU's, so the GPU encoder can replace it.
 7. THE oracle cases SHALL cover images from 32×32 to 256×256 and the structured
    kinds: random noise, smooth plus noise, gradient, constant, tiled with period
    8, high-contrast, and near-flat.
-8. THE GPU_Encoder SHALL fill `collageRms` of each transform from an f64
-   recomputation at the chosen transform: `sqrt(E / 64)`.
+8. THE GPU_Encoder SHALL take `sQ`, `oQ` and `collageRms = sqrt(E / 64)` of each
+   transform from the host's exact f64 `fit()` of the chosen (domain, iso)
+   (R15.1), so they equal what the CPU computes for that pair.
+9. WHEN the oracle runs on any `/selftest` case, THE GPU_Encoder SHALL give, for
+   every block, an exact error equal to the CPU's best error except where the
+   chosen (domain, iso) differs from the CPU's with an identical f64 error; THE
+   Selftest_Page SHALL count blocks with any difference (R7.5) so a regression
+   is visible even when it is within the R7.3 bound.
 
 ### R8 — Fit fidelity: same quantisation as fit.ts
 
@@ -214,9 +257,11 @@ does, so errors are comparable at 1e-4.
    within 1e-9 relative plus 1e-6 absolute, and SHALL give the same `sQ` and `oQ`
    or, where they differ (a rounding boundary), an error within that same tolerance.
 2. **[P]** FOR ANY a and b, THE Fit_Mirror's `Math.fround` emulation of the GPU
-   arithmetic SHALL give an error within 1e-6 relative plus 1e-3 absolute of the
-   f64 centred value. (Demonstrates the centred form meets the oracle precision
-   where raw f32 moments do not.)
+   arithmetic SHALL give an error E_f32 with
+   `|E_f32 − E_f64| ≤ ε₀(Saa_c, Sbb_c) + ρ · E_f32`, where E_f64 is the f64
+   centred error at the same codes the f32 path chose, and `ε₀`, `ρ` are the
+   derived bound of design D11. (The bound is what the completeness check of
+   R15.3 relies on; centred moments keep it small.)
 3. WHEN a domain is flat (Saa_c = 0), THE GPU_Encoder SHALL use s* = 0, which
    quantises to code 16, as `fit.ts` does, and SHALL NOT special-case s = 0.
 4. THE search kernel SHALL clamp s* to ±sMax before quantising, round with
@@ -241,14 +286,23 @@ results are reproducible and match the CPU's rule.
 2. **[P]** FOR ANY list of candidates with distinct keys and ANY binary-tree
    reduction order, including the GPU's halving pattern over a power-of-two
    workgroup padded with +∞ sentinels, THE Candidate_Order reduction SHALL return
-   the same winner as a sequential scan that keeps the first strict minimum.
+   the same winner as a sequential scan that keeps the first strict minimum, and
+   the top-4 variant (per-invocation sorted top-4, halving merges of two sorted
+   4-lists) SHALL return the same sorted 4 candidates as the sequential top-4
+   under `better`.
 3. WHEN an invocation scans domains, THE search kernel SHALL visit them in
-   ascending domain index and isometries 0–7 and replace its running best only
-   when the new candidate is better under R9.1.
+   ascending domain index and isometries 0–7 and insert each candidate into its
+   running sorted top-4 under R9.1 (a candidate that is not better than the
+   current fourth is dropped).
+5. **[P]** FOR ANY two lists, each sorted under `better` and holding at most 4
+   candidates with distinct keys (padded with sentinels), THE Candidate_Order
+   merge SHALL return the first 4 elements of the sorted union.
 4. WHEN the image is constant, THE GPU_Encoder SHALL choose domain index 0 and
    iso 0 for every range block; WHEN the image is tiled with period 8, THE
    GPU_Encoder SHALL choose domain index 0 for every range block (checked on
-   `/selftest`).
+   `/selftest`). The host re-rank applies the CPU's rule to the finalists
+   (strictly smaller exact error wins, ties go to the lower (domain index, iso)),
+   so exact ties resolve as on the CPU.
 
 ### R10 — Timing and environment reporting
 
@@ -292,13 +346,19 @@ the video, so the comments must carry the reasoning.
    by a comment that names what must be complete before it and what goes wrong
    without it.
 3. THE `search.wgsl` file SHALL contain comments explaining the tree reduction
-   (halving pattern, who writes which slot) and the tie-break rule (lower key wins).
+   (halving pattern, who writes which slot), the top-4 merge (two sorted
+   4-lists merged, best 4 kept under `better`, why each step needs a barrier)
+   and the tie-break rule (lower key wins).
+7. THE `search.wgsl` file SHALL contain a comment explaining why the kernel
+   returns 4 finalists instead of one winner: the f32 error cancels terms of
+   about 1e5, so its ranking is only reliable to within ε, and the host
+   re-ranks the finalists in f64 and checks completeness against ε (design D11).
 4. THE `search.wgsl` file SHALL contain a comment explaining why only the
    centred cross-sum Σa′b′ is in the inner loop, and why centred moments are
    used.
 5. THE `search.wgsl` file SHALL contain comments explaining why the range block
    is stored 8 times and why shared-memory reads are broadcasts.
-6. THE check for R12.1–R12.5 SHALL be an automated Vitest test that reads the
+6. THE check for R12.1–R12.5 and R12.7 SHALL be an automated Vitest test that reads the
    shader file and fails when a required marker is missing or a barrier lacks its
    preceding comment.
 
@@ -320,6 +380,51 @@ real browser.
 6. **[P]** FOR ANY case kind, size and seed, THE `selftest-cases` generator SHALL
    return identical pixels on repeated calls and pixel values in [0, 255], so a
    failure reproduces from the case name and seed shown in the table.
+
+### R15 — Host exact re-rank and completeness check
+
+**User story:** As the author, I want the final choice made in f64 and a proof
+that no better candidate was missed, so the GPU encoder matches the CPU
+encoder's errors instead of approximating them.
+
+#### Acceptance criteria
+1. FOR EACH finalist (domain, iso) of a range block, THE Refit module SHALL
+   compute Σa, Σb, Σa², Σb², Σab from the original pixels exactly as
+   `encodePlane` does (domain shrunk by `downsample2x`, pairing
+   `shrunk[forwardMap(iso, 8)[i]]` with `b[i]`, sums accumulated in the same
+   order) and call `fit()` from `src/core/fit.ts`.
+2. THE Refit module SHALL choose, among the finalists, the one with the strictly
+   smallest exact error, ties going to the lower (domain index, iso), and SHALL
+   take `sQ`, `oQ` and `collageRms` from that fit.
+3. THE Fit_Mirror SHALL provide `epsilonBound(Saa_max, Sbb_c, E_ref)` (design
+   D11) and THE Refit module SHALL mark a block **unresolved** when the block
+   has 4 finalists and `est₄ − est₁ ≤ 2 · ε`, where est₁ ≤ est₄ are the f32 estimates of the best and
+   fourth finalist and ε = `epsilonBound(Saa_max, Sbb_c, est₄)`; `Saa_max` is the
+   largest Saa_c over all domains of the image (f64, host) and `Sbb_c` is the
+   block's centred sum of squares (f64, host).
+4. WHEN a block is unresolved, THE Refit module SHALL scan every domain and
+   isometry for that range block with the exact moments of R15.1 and the CPU's
+   tie rule, and SHALL use that result; THE GPU_Encoder SHALL return the number
+   of unresolved blocks, and THE Selftest_Page SHALL show it per case, including
+   the 512×512 timing case.
+5. WHEN a block has 4 or fewer candidates in total (some finalist slots hold the
+   sentinel), THE Refit module SHALL treat all candidates as finalists and
+   SHALL NOT mark the block unresolved. (With at least one domain there are at
+   least 8 candidates, so this is a defensive rule; it is tested with a
+   synthetic list, and the smallest legal image, 16×16, has 8 candidates per block.)
+6. **[P]** FOR ANY candidate list in which every candidate's estimate is within
+   ε of its exact error, IF `est₄ − est₁ > 2 · ε`, THEN the candidate with the
+   smallest exact error (ties by key) SHALL be among the finalists.
+7. **[P]** FOR ANY small image and range block, THE Refit module's exact scan
+   over all (domain, iso) SHALL return the same transform fields (`dx`, `dy`,
+   `iso`, `sQ`, `oQ`) and `collageRms` as the corresponding block of
+   `encodePlane`, and the exact `fit()` error of any single (domain, iso) SHALL
+   equal the error `encodePlane` computes for that pair.
+8. THE completeness check SHALL rest on one stated assumption (design D11, A1):
+   no non-finalist candidate has an exact error more than ε below its f32
+   estimate through an s or o code flip between the f32 and f64 paths. THE
+   Selftest_Page SHALL make a violation visible (R7.3 failure or a nonzero
+   differing-block count with zero unresolved blocks).
 
 ### R14 — Scope and boundaries
 
