@@ -38,13 +38,17 @@ every invented detail. Learning goal: GPU programming and shaders.
     pipeline (`confidence.ts`), CSV, bootstrap summary (`summarize.ts`), helper
     libs and the `pnpm study` entrypoint (`run.ts`).
   - The author extended `decoder.ts` to integer zoom k (needed by the study).
-  - Study images: 8 public-domain 512×512 greyscale crops in `test-images/`,
-    sources and licences in `test-images/SOURCES.md`.
-  - **Study result (not yet a recorded decision):** collage error out-ranks the
-    variance baseline at both factors. k=2: Spearman 0.989 [0.989, 0.990] vs
-    0.950 [0.947, 0.953]. k=4: 0.965 [0.961, 0.968] vs 0.946 [0.938, 0.952].
-    The summary's rule (collage CI entirely above variance CI) reports GO.
-    10,240 blocks; CSV in `studies/results/confidence.csv`.
+  - Study images: 24 public-domain 512×512 greyscale crops in `test-images/`
+    (8 hand-picked, 16 by a fixed selection rule), sources in `SOURCES.md`.
+  - **Study result (not yet a recorded decision).** 30,720 blocks. Intervals
+    below come from resampling whole images (a one-off script; `pnpm study`
+    still resamples blocks, so its intervals are too narrow).
+    - k=2: collage 0.988 vs variance 0.951; gap +0.037 [+0.022, +0.053];
+      collage better on 21 of 24 images. Supports the claim.
+    - k=4: collage 0.954 vs variance 0.956; gap −0.001 [−0.017, +0.013];
+      collage better on 15 of 24. No advantage over texture.
+    - With 8 images, k=4 looked like a narrow win (+0.019); the extra 16
+      removed it.
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -91,9 +95,9 @@ every invented detail. Learning goal: GPU programming and shaders.
   timeout). Revisit scoping/timeout if it gets slow as properties accumulate.
 - The decoder's doc comment (author-owned file) still says k > 1 throws and
   names the parameter `k`; the code handles integer zoom ≥ 1. Author to update.
-- `studies/results/confidence.csv` is ~1.1 MB (10,240 rows). Fine to track, but
+- `studies/results/confidence.csv` is ~3.5 MB (30,720 rows). Fine to track, but
   it grows with images and factors; revisit if more are added.
-- Study timing: `pnpm study` takes ~30 s on the 8 images (CPU, k = 2 and 4).
+- Study timing: `pnpm study` takes ~145 s on the 24 images (CPU, k = 2 and 4).
 - A fast-check property surfaced that the encoder needs images ≥ 2× the range
   size (an 8×8 image has no 16×16 domain); `encodePlane` throws "no domains fit"
   with a clear message, and a unit test pins that behaviour.
