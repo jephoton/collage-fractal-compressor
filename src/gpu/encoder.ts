@@ -7,7 +7,8 @@
  * - `encodeGpu`: passes 1 to 3 (downsample, statistics, search), ONE readback
  *   of the finalists, then the host f64 refit and completeness check
  *   (design D11, `refit.ts`).
- * `encodeAuto` is added by a later task.
+ * `encodeAuto` (GPU with CPU fallback) lives in `auto.ts`, which loads this
+ * module lazily so that it stays importable in Node.
  */
 import { DEFAULT_ENCODE_PARAMS, type EncodeParams, type Encoding, type Transform } from "../core/encoder";
 import { DEFAULT_QUANT } from "../core/fit";

@@ -4,8 +4,9 @@
 import { DEFAULT_ENCODE_PARAMS, encodeGrey } from "../core/encoder";
 import { downsample2x, makePlane, rgbToYCbCr, type Plane } from "../core/image";
 import { requiredLimits } from "../gpu/buffers";
-import { requestGpuDevice, type GpuSuccess, type LimitSummary } from "../gpu/device";
-import { computeStatsIntermediates, encodeGpu, readbackFailure, type EncodeGpuOptions } from "../gpu/encoder";
+import { encodeAuto, isFallbackCode } from "../gpu/auto";
+import { requestGpuDevice, type FallbackCode, type GpuSuccess, type LimitSummary } from "../gpu/device";
+import { computeStatsIntermediates, readbackFailure, type EncodeGpuOptions } from "../gpu/encoder";
 import { checkInvariants, compareEncodings } from "../gpu/oracle";
 import {
   DOWNSAMPLE_TOL,
@@ -34,6 +35,8 @@ export interface CaseResult {
   /** Host part of gpuMs (refit, completeness, exact scans); null when not applicable. */
   hostMs: number | null;
   cpuMs: number | null;
+  /** Backend that produced the encoding; null for cases that are not encodes (stats). */
+  backend: "gpu" | "cpu" | null;
 }
 
 export interface SelftestEnv {
@@ -41,6 +44,8 @@ export interface SelftestEnv {
   webgpu: boolean;
   adapter?: string;
   failure?: { code: string; message: string };
+  /** Set by ?forceFallback=<code>: the code that was forced. */
+  forcedFallback?: string;
 }
 
 export interface SelftestState {
@@ -66,7 +71,7 @@ const STATS_CASES: ReadonlyArray<{ name: string; kind: CaseKind; size: number; s
 ];
 
 function fail(name: string, detail: string): CaseResult {
-  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null };
+  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null, backend: null };
 }
 
 async function runStatsCase(
@@ -122,6 +127,7 @@ async function runStatsCase(
     gpuMs,
     hostMs: null,
     cpuMs: null,
+    backend: null,
   };
 }
 
@@ -147,30 +153,47 @@ const ENCODE_CASES: ReadonlyArray<EncodeCase> = [
   { name: "dispatch-tail-64", kind: "noise", size: 64, seed: 8004, options: { dispatchLimit: 4, maxRangesPerDispatch: 10 } },
 ];
 
-/** Encode on the GPU and on the CPU, compare with the oracle, check the invariants. */
+/**
+ * Encode through `encodeAuto` (GPU, or CPU when forced or failed), compare with
+ * the CPU oracle, check the invariants. The GPU and CPU times stay separate: on
+ * the GPU backend the CPU encode is run here as the oracle and timed on its own.
+ */
 async function runEncodePlane(
-  gpu: GpuSuccess,
+  gpu: GpuSuccess | undefined,
   name: string,
   plane: Plane,
   label: string,
   options: EncodeGpuOptions,
+  forceFallback?: FallbackCode,
 ): Promise<CaseResult> {
-  const r = await encodeGpu(gpu, plane, DEFAULT_ENCODE_PARAMS, options);
-  if (!r.ok) return fail(name, `${r.code}: ${r.message}`);
-  const c0 = performance.now();
-  const cpu = encodeGrey(plane, DEFAULT_ENCODE_PARAMS);
-  const cpuMs = performance.now() - c0;
+  const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+    ...(gpu ? { gpu } : {}),
+    ...(forceFallback ? { forceFallback } : {}),
+    encodeOptions: options,
+  });
+  let cpu = r.encoding;
+  let cpuMs = r.timings.cpuMs;
+  if (r.backend === "gpu") {
+    const c0 = performance.now();
+    cpu = encodeGrey(plane, DEFAULT_ENCODE_PARAMS);
+    cpuMs = performance.now() - c0;
+  }
   const cmp = compareEncodings(plane, r.encoding, cpu);
   const inv = checkInvariants(r.encoding, plane);
-  const ok = cmp.ok && inv.length === 0 && !cmp.mismatch;
+  const ok = cmp.ok && inv.length === 0 && !cmp.mismatch && (forceFallback === undefined || r.backend === "cpu");
   const bad = cmp.failures
     .slice(0, 3)
     .map((f) => `block ${f.index} gpu ${f.gpuErr.toPrecision(8)} cpu ${f.cpuErr.toPrecision(8)}`)
     .join("; ");
+  const d = r.gpuDetail;
   const detail =
-    `${label}: worst gpuErr/cpuErr ${cmp.worstRatio.toPrecision(8)}, ${cmp.failures.length} blocks over bound` +
-    `, ${cmp.absAllowanceBlocks} on abs allowance, ${r.unresolvedBlocks} of ${cmp.blocks} unresolved` +
-    `, ${r.dispatches} dispatch(es), device ${r.deviceMs.toFixed(1)} ms + host ${r.hostMs.toFixed(1)} ms` +
+    `${label}: backend ${r.backend}` +
+    (r.fallback ? ` (fallback [${r.fallback.code}] ${r.fallback.message})` : "") +
+    `, worst gpuErr/cpuErr ${cmp.worstRatio.toPrecision(8)}, ${cmp.failures.length} blocks over bound` +
+    `, ${cmp.absAllowanceBlocks} on abs allowance` +
+    (d
+      ? `, ${d.unresolvedBlocks} of ${cmp.blocks} unresolved, ${d.dispatches} dispatch(es), device ${d.deviceMs.toFixed(1)} ms + host ${d.hostMs.toFixed(1)} ms`
+      : "") +
     (cmp.mismatch ? `, MISMATCH ${cmp.mismatch}` : "") +
     (inv.length > 0 ? `, INVARIANTS ${inv.slice(0, 3).map((v) => `#${v.index} ${v.reason}`).join("; ")}` : "") +
     (bad ? `, FAILURES ${bad}` : "");
@@ -181,16 +204,16 @@ async function runEncodePlane(
     maxRatio: cmp.worstRatio,
     blocks: cmp.blocks,
     absAllowanceBlocks: cmp.absAllowanceBlocks,
-    unresolvedBlocks: r.unresolvedBlocks,
-    gpuMs: r.gpuMs,
-    hostMs: r.hostMs,
+    unresolvedBlocks: d?.unresolvedBlocks ?? null,
+    gpuMs: r.timings.gpuMs,
+    hostMs: d?.hostMs ?? null,
     cpuMs,
+    backend: r.backend,
   };
 }
-
-async function runEncodeCase(gpu: GpuSuccess, c: EncodeCase): Promise<CaseResult> {
+async function runEncodeCase(gpu: GpuSuccess | undefined, c: EncodeCase, forceFallback?: FallbackCode): Promise<CaseResult> {
   const plane = generateImage(c.kind, c.size, c.size, c.seed);
-  return runEncodePlane(gpu, c.name, plane, `${c.kind} ${c.size}x${c.size} seed ${c.seed}`, c.options ?? {});
+  return runEncodePlane(gpu, c.name, plane, `${c.kind} ${c.size}x${c.size} seed ${c.seed}`, c.options ?? {}, forceFallback);
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +279,7 @@ function render(cases: CaseResult[]): void {
     const cells = [
       c.name,
       c.ok ? "ok" : "FAIL",
+      c.backend ?? "",
       c.detail,
       c.maxRatio === null ? "" : c.maxRatio.toExponential(2),
       c.blocks === null ? "" : String(c.blocks),
@@ -273,8 +297,45 @@ function render(cases: CaseResult[]): void {
   }
 }
 
+/**
+ * ?forceFallback=<code>: run the encode cases with the GPU path skipped, as
+ * though that failure occurred (R2.5). Needs no WebGPU, so it also runs where
+ * WebGPU is missing.
+ */
+async function runForcedFallback(code: FallbackCode, userAgent: string): Promise<void> {
+  const env: SelftestEnv = { userAgent, webgpu: false, forcedFallback: code };
+  const cases: CaseResult[] = [];
+  const status = document.getElementById("status");
+  const envEl = document.getElementById("env");
+  if (envEl) envEl.textContent = `Browser: ${userAgent}\nAdapter: not used (forced fallback)`;
+  window.__selftest = { status: "running", env, cases };
+  for (const c of ENCODE_CASES.slice(0, 2)) {
+    if (status) status.textContent = `Running ${c.name} (forced fallback ${code})…`;
+    cases.push(await runEncodeCase(undefined, c, code));
+    render(cases);
+  }
+  const backends = [...new Set(cases.map((c) => c.backend))].join(", ");
+  const failed = cases.filter((c) => !c.ok).length;
+  const msg = `Forced fallback [${code}]: backend ${backends}. ` + (failed === 0 ? `${cases.length} cases ok.` : `${failed} of ${cases.length} cases FAILED.`);
+  if (status) status.textContent = msg;
+  const backendEl = document.getElementById("backend");
+  if (backendEl) backendEl.textContent = `Backend: ${backends}. Reason: [${code}] forced by ?forceFallback.`;
+  window.__selftest = { status: "done", env, cases };
+}
+
 async function main(): Promise<void> {
   const userAgent = navigator.userAgent;
+  const forced = new URLSearchParams(location.search).get("forceFallback");
+  if (forced !== null) {
+    if (!isFallbackCode(forced)) {
+      const status = document.getElementById("status");
+      if (status) status.textContent = `Unknown forceFallback code "${forced}".`;
+      window.__selftest = { status: "done", env: { userAgent, webgpu: false, failure: { code: "bad-query", message: forced } }, cases: [] };
+      return;
+    }
+    await runForcedFallback(forced, userAgent);
+    return;
+  }
   // Largest image the page will encode (the 512x512 timing case).
   const gpu = await requestGpuDevice(navigator.gpu, {
     required: requiredLimits(512, 512, DEFAULT_ENCODE_PARAMS),
@@ -323,6 +384,8 @@ async function main(): Promise<void> {
     render(cases);
   }
 
+  const backendEl = document.getElementById("backend");
+  if (backendEl) backendEl.textContent = `Backend: ${[...new Set(cases.map((c) => c.backend).filter((b) => b))].join(", ")}. Adapter: ${env.adapter ?? "none"}.`;
   const failed = cases.filter((c) => !c.ok).length;
   if (status) status.textContent = failed === 0 ? `Done. ${cases.length} cases ok.` : `Done. ${failed} of ${cases.length} cases FAILED.`;
   window.__selftest = { status: "done", env, cases };
