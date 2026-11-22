@@ -36,3 +36,6 @@ Thumbs.db
 # Study artifacts are tracked on purpose (studies/results/*.csv); nothing excluded here.
 
 # NOTE: .kiro/ is intentionally NOT ignored. The public repo must include it.
+
+# Playwright MCP output
+.playwright-mcp/
