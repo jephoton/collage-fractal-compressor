@@ -34,6 +34,21 @@ tile cleanly at k = 2 and k = 4 with 8×8 range blocks. The set was chosen for
 varied texture: street detail, a face, foliage, trees, rock, architecture and
 cloud.
 
+### Second batch (selection rule fixed before any results were seen)
+
+The first 8 images were picked by hand for varied texture. The next 16 were
+added to get a better estimate at k = 4. To avoid choosing photos that favour
+either predictor, they follow a mechanical rule. Eight fixed Commons searches
+were run: FSA portraits, Lewis Hine, Detroit Publishing harbours, NASA Earth
+photos, NARA Documerica, Library of Congress markets, Ansel Adams (NARA) and
+Library of Congress photochrom mountains. From each, the first two results were
+taken that were tagged Public domain, were JPEG photographs (not maps, letters,
+drawings or posters), had a short side of at least 1200 px, and were not
+already in the set. The market search returned only one, so the next Ansel
+Adams result filled the slot. Crops were made the same way. The source
+resolution was always at least 1024 px on the short side, so no crop was
+upscaled.
+
 ## Images
 
 | Image | Source | Licence | Attribution / notes |
@@ -46,3 +61,19 @@ cloud.
 | `test-images/glacier-leaves.png` | [Commons](https://commons.wikimedia.org/wiki/File:Close-up_of_leaves,_from_directly_above,_%22In_Glacier_National_Park,%22_Montana.,_1933_-_1942_-_NARA_-_519877.jpg); NARA 519877 | Public domain (US government work) | Ansel Adams, leaves, Glacier National Park, 1933–1942. Fine foliage texture |
 | `test-images/dresden-zwinger.png` | [Commons](https://commons.wikimedia.org/wiki/File:Dresden._Zwinger_%26_Sophienkirche._-_Detroit_Publishing_Co.jpg); Library of Congress, digital ID ppmsca.00942 | Public domain | Photochrom print, Detroit Publishing Co., c. 1890–1900; digital restoration by Adam Cuerden. Architecture, gardens |
 | `test-images/cathedral-rock.png` | [Commons](https://commons.wikimedia.org/wiki/File:Cathedral_Rock,_Yosemite_by_Carleton_Watkins,_edit.jpg) | Public domain (published 1860s) | Carleton Watkins, Cathedral Rock, Yosemite. Rock face, trees |
+| `test-images/fsa-russell-lee.png` | [Commons](https://commons.wikimedia.org/wiki/File:Portrait_of_Russell_Lee,_FSA_(Farm_Security_Administration)_photographer.jpg) | Public domain | FSA portrait of photographer Russell Lee (photographer unknown); restoration by Adam Cuerden |
+| `test-images/fsa-arthur-rothstein.png` | [Commons](https://commons.wikimedia.org/wiki/File:Farm_Security_Administration_portrait_of_Arthur_Rothstein.jpg) | Public domain | FSA portrait of photographer Arthur Rothstein; photographer unknown |
+| `test-images/hine-powerhouse.png` | [Commons](https://commons.wikimedia.org/wiki/File:Lewis_Hine_Power_house_mechanic_working_on_steam_pump.jpg) | Public domain | Lewis Hine, power house mechanic, 1920 |
+| `test-images/hine-scout-troop.png` | [Commons](https://commons.wikimedia.org/wiki/File:Lewis_Wickes_Hine,_The_charter_member_of_the_Red_Cross_Boy_Scout_Troop_Paris,_September_1918_-_Library_of_Congress.jpg) | Public domain | Lewis Hine, Red Cross Boy Scout troop, Paris, 1918; Library of Congress |
+| `test-images/detroit-ferry.png` | [Commons](https://commons.wikimedia.org/wiki/File:Detroit_Publishing_-_Pennsylvania_Railroad_ferry_New_Brunswick.jpg) | Public domain | Detroit Publishing Co., Pennsylvania Railroad ferry |
+| `test-images/san-juan-harbor.png` | [Commons](https://commons.wikimedia.org/wiki/File:San_Juan_from_the_harbor,_Puerto_Rico.jpg) | Public domain | Detroit Publishing Co., San Juan from the harbour |
+| `test-images/apollo8-earthrise.png` | [Commons](https://commons.wikimedia.org/wiki/File:NASA-Apollo8-Dec24-Earthrise.jpg) | Public domain | NASA, Bill Anders, Earthrise, 1968 |
+| `test-images/blue-marble-west.png` | [Commons](https://commons.wikimedia.org/wiki/File:Blue_Marble_Western_Hemisphere.jpg) | Public domain | NASA, Reto Stöckli; a composite from Terra MODIS satellite data rather than a single photograph |
+| `test-images/documerica-rowan.png` | [Commons](https://commons.wikimedia.org/wiki/File:Documerica_Photograph_by_Dick_Rowan_-_NARA_-_543148.jpg) | Public domain | EPA Documerica, Dick Rowan; NARA 543148 |
+| `test-images/documerica-class.png` | [Commons](https://commons.wikimedia.org/wiki/File:3rd_grade_environmental_awareness_class._Documerica_Exibition._-_NARA_-_552942.jpg) | Public domain | EPA Documerica, Bruce McAllister; NARA 552942 |
+| `test-images/atlanta-1864.png` | [Commons](https://commons.wikimedia.org/wiki/File:Slave_Market-Atlanta_Georgia_1864.jpg) | Public domain | George N. Barnard, Atlanta, Georgia, 1864 |
+| `test-images/adams-q01.png` | [Commons](https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_National_Archives_79-AA-Q01_restored.jpg) | Public domain | Ansel Adams, NARA 79-AA-Q01 (restored) |
+| `test-images/adams-aab-02.png` | [Commons](https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_National_Archives_79-AAB-02.jpg) | Public domain | Ansel Adams, NARA 79-AAB-02 |
+| `test-images/adams-aaa-1.png` | [Commons](https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_National_Archives_79-AAA-1.jpg) | Public domain | Ansel Adams, NARA 79-AAA-1 |
+| `test-images/abergavenny.png` | [Commons](https://commons.wikimedia.org/wiki/File:Abergavenny_and_Holy_Mountain,_Wales,_1890-1900.jpg) | Public domain | Photochrom, Detroit Publishing Co. / Photoglob Zürich, 1890-1900 |
+| `test-images/battle-mountain.png` | [Commons](https://commons.wikimedia.org/wiki/File:Battle_Mountain_mines,_Cripple_Creek,_Colorado,_ca._1898.jpg) | Public domain | Detroit Publishing Co., Cripple Creek, Colorado, c. 1898 |
