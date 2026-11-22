@@ -41,7 +41,7 @@ import {
   rangeOrigin,
   type Dispatch,
 } from "./layout";
-import { resolveBlock, saaMaxOf } from "./refit";
+import { lazyPool, resolveBlock, saaMaxOf } from "./refit";
 import downsampleSrc from "./shaders/downsample.wgsl?raw";
 import searchSrc from "./shaders/search.wgsl?raw";
 import statsSrc from "./shaders/stats.wgsl?raw";
@@ -421,12 +421,13 @@ export async function encodeGpu(
   // completeness check, exact scan of unresolved blocks.
   const finalists = readFinalists(scoped.value.words, geo.nRanges);
   const saaMax = saaMaxOf(plane, params.domainStride);
+  const getPool = lazyPool(plane, params);
   const rGrid = rangeGrid(geo.width, geo.height);
   const transforms: Transform[] = [];
   let unresolvedBlocks = 0;
   for (let r = 0; r < geo.nRanges; r++) {
     const o = rangeOrigin(rGrid, r);
-    const resolved = resolveBlock(plane, { rx: o.x, ry: o.y }, finalists[r]!, saaMax, params);
+    const resolved = resolveBlock(plane, { rx: o.x, ry: o.y }, finalists[r]!, saaMax, params, getPool);
     transforms.push(resolved.transform);
     if (resolved.unresolved) unresolvedBlocks++;
   }

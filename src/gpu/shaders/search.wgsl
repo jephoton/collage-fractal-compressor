@@ -231,7 +231,7 @@ fn dequant(code: f32, absMax: f32, levels: f32) -> f32 {
 // statistics. The codes feed E only; they are not returned (the host recomputes
 // them exactly). Steps follow fitFromCentredStatsF32 in fitmirror.ts:
 //   s* = Sab_c / Saa_c        (flat domain, Saa_c = 0: s* = 0, which quantises to
-//                              code 16, the same as fit.ts; no special case for s)
+//                              the middle code (16 at sBits = 5), as in fit.ts; no special case for s)
 //   s  = dequant(quant(s*))   (clamped to +-sMax < 1: contraction)
 //   o  = dequant(quant(mean_b - s * mean_a))
 //   delta = s*mean_a + o - mean_b          (what the rounding of o leaves over)
@@ -300,7 +300,9 @@ fn search(
   // DOMAIN WALK: invocation lid takes domains lid, lid + 256, lid + 512, ... in
   // ascending order (so, within one invocation, ties between equal errors are
   // met in ascending key order, as on the CPU). Consecutive invocations take
-  // consecutive domains, so their global reads are close together.
+  // consecutive domains, so neighbouring lanes read nearby (not adjacent)
+  // addresses, a few floats apart at stride 8; cache lines are partly shared.
+  // The reads are not coalesced.
   let nDomains = params.domainCols * params.domainRows;
   let hw = params.width / 2u;
   for (var d = lid; d < nDomains; d = d + WG_SIZE) {
@@ -351,8 +353,8 @@ fn search(
       merge_slots(lid * TOPK, (lid + s) * TOPK);
     }
     // BARRIER 3 (once per step): this step's merges must be finished before the
-    // next step reads those slots as its inputs (and, after the last step,
-    // before invocation 0 reads slot 0). Without it a merge could consume a
+    // next step reads those slots as its inputs. (After the last step it is not
+    // strictly needed: invocation 0 wrote slot 0 and alone reads it.) Without it a merge could consume a
     // half-written list. It is outside the `if (lid < s)` on purpose: a barrier
     // inside a branch that only some invocations take is not allowed.
     workgroupBarrier();

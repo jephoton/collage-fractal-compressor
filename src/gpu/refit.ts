@@ -189,15 +189,45 @@ export function isUnresolved(finalists: readonly Candidate[], eps: number): bool
   return real[TOPK - 1]!.err - real[0]!.err <= 2 * eps;
 }
 
+/** Shrunk domains and their moments for the whole image, in `encodePlane` order. */
+export interface DomainPool {
+  readonly shrunk: readonly Float32Array[];
+  readonly moments: readonly { sa: number; saa: number }[];
+}
+
+/** Build the pool once per image (the cost the per-block scan used to repeat). */
+export function buildPool(plane: Plane, params: EncodeParams = DEFAULT_ENCODE_PARAMS): DomainPool {
+  const grid = domainGrid(plane.width, plane.height, params.domainStride);
+  const count = domainCount(grid);
+  const shrunk: Float32Array[] = [];
+  const moments: { sa: number; saa: number }[] = [];
+  for (let di = 0; di < count; di++) {
+    const o = originOf(grid, di);
+    const s = shrunkDomain(plane, o.x, o.y);
+    shrunk.push(s);
+    moments.push(domainMoments(s));
+  }
+  return { shrunk, moments };
+}
+
+/** A lazy, memoised pool: built on the first call, reused afterwards. */
+export function lazyPool(plane: Plane, params: EncodeParams = DEFAULT_ENCODE_PARAMS): () => DomainPool {
+  let pool: DomainPool | null = null;
+  return () => (pool ??= buildPool(plane, params));
+}
+
 /**
  * Exact search over every (domain, iso) for one range block: the per-block body
  * of `encodePlane`, with the same scan order and strict-improvement tie rule.
+ * Pass a shared `getPool` (from `lazyPool`) when scanning several blocks of one
+ * image; the default builds a fresh pool on every call.
  */
 export function exactScanBlock(
   plane: Plane,
   rx: number,
   ry: number,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  getPool: () => DomainPool = lazyPool(plane, params),
 ): ExactChoice {
   const grid: DomainGrid = domainGrid(plane.width, plane.height, params.domainStride);
   const count = domainCount(grid);
@@ -207,10 +237,11 @@ export function exactScanBlock(
   const maps = ISOMETRIES.map((iso) => ({ iso, map: forwardMap(iso, RANGE_SIZE) }));
   let bestError = Infinity;
   let best: ExactChoice | null = null;
+  const pool = getPool();
   for (let di = 0; di < count; di++) {
     const o = originOf(grid, di);
-    const shrunk = shrunkDomain(plane, o.x, o.y);
-    const dm = domainMoments(shrunk);
+    const shrunk = pool.shrunk[di]!;
+    const dm = pool.moments[di]!;
     for (const { iso, map } of maps) {
       const r = fit(pairMoments(shrunk, map, b, rm, dm), params.quant);
       if (r.error < bestError) {
@@ -238,13 +269,14 @@ export function resolveBlock(
   finalists: readonly Candidate[],
   saaMax: number,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  getPool?: () => DomainPool,
 ): ResolvedBlock {
   const real = finalists.filter((c) => c.key !== SENTINEL_KEY);
   if (real.length >= TOPK) {
     const est = real[TOPK - 1]!.err;
     const { eps } = epsilonBound({ saaMax, sbbC: sbbCOf(plane, range.rx, range.ry), est }, params.quant);
     if (isUnresolved(real, eps)) {
-      return { transform: exactScanBlock(plane, range.rx, range.ry, params).transform, unresolved: true };
+      return { transform: exactScanBlock(plane, range.rx, range.ry, params, getPool).transform, unresolved: true };
     }
   }
   return { transform: refitFinalists(plane, range, real, params).transform, unresolved: false };

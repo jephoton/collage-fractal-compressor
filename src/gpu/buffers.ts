@@ -147,7 +147,7 @@ export function unpackParams(w: Uint32Array): Params {
 /** u32 words in the packed per-dispatch uniform (16 bytes). */
 export const DISPATCH_WORDS = 4;
 
-/** Word order: offset, count, 2 pad. dimX/dimY are not needed in the shader (Params.dispatchX is). */
+/** Word order: offset, count, 2 pad. dimX/dimY are not needed in the shader (the shader uses `num_workgroups.x`; Params.dispatchX is packed but unused). */
 export function packDispatch(d: Pick<Dispatch, "offset" | "count">): Uint32Array {
   const w = new Uint32Array(DISPATCH_WORDS);
   w[0] = d.offset;
