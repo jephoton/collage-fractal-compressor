@@ -338,7 +338,8 @@ fn search(
   // read a list that has not been written yet.
   workgroupBarrier();
 
-  // TREE REDUCTION OF THE TOP-4 LISTS. Step s = 128, 64, ..., 1: invocation
+  // TREE REDUCTION OF THE TOP-4 LISTS (halving pattern: the number of live
+  // slots halves each step). Step s = 128, 64, ..., 1: invocation
   // lid < s merges its own list (slot lid) with the list of invocation lid + s
   // (slot lid + s) and keeps the best 4 in slot lid. After the step with s, only
   // slots 0..s-1 hold live lists; after s = 1, slot 0 holds the best 4 of all
