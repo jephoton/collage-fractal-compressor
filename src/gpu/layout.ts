@@ -138,6 +138,16 @@ export function workgroupOf(offset: number, dimX: number, index: number): { x: n
   return { x: local % dimX, y: Math.floor(local / dimX) };
 }
 
+/**
+ * True when workgroup (x, y) of `dispatch` handles a real range: its linear
+ * index is below the dispatch end `offset + count`. This is the shader's early
+ * return test; comparing against the global range count alone would let a
+ * workgroup past the end of a shorter dispatch write into the next dispatch.
+ */
+export function inDispatchRange(dispatch: Dispatch, x: number, y: number): boolean {
+  return linearIndex(dispatch.offset, dispatch.dimX, x, y) < dispatch.offset + dispatch.count;
+}
+
 /** True when `index` does not name a real range (index >= count). */
 export function isOutOfRange(index: number, count: number): boolean {
   return index >= count;

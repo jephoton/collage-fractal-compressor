@@ -4,6 +4,7 @@ import {
   domainCount,
   domainGrid,
   indexOf,
+  inDispatchRange,
   isOutOfRange,
   linearIndex,
   originOf,
@@ -90,6 +91,34 @@ describe("layout", () => {
         },
       ),
       { numRuns: 100 },
+    );
+  });
+
+  it("Feature: gpu-encoder, Property 3 (multi-dispatch): inDispatchRange selects exactly the dispatch's ranges", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1500 }),
+        fc.integer({ min: 1, max: 40 }),
+        fc.integer({ min: 1, max: 700 }),
+        (count, limit, cap) => {
+          const plan = planDispatches(count, limit, cap);
+          const hits = new Uint8Array(count);
+          for (const d of plan) {
+            for (let y = 0; y < d.dimY; y++) {
+              for (let x = 0; x < d.dimX; x++) {
+                const idx = linearIndex(d.offset, d.dimX, x, y);
+                const inside = inDispatchRange(d, x, y);
+                // inside iff the index belongs to this dispatch
+                expect(inside).toBe(idx >= d.offset && idx < d.offset + d.count);
+                if (inside) hits[idx] = (hits[idx] ?? 0) + 1;
+              }
+            }
+          }
+          // every range handled exactly once across the plan; none past the end
+          expect(hits.every((v) => v === 1)).toBe(true);
+        },
+      ),
+      RUNS,
     );
   });
 

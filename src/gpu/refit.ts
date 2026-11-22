@@ -1,0 +1,251 @@
+/**
+ * Host exact re-rank of the GPU's finalists, the completeness check and the
+ * exact per-block scan (gpu-encoder spec, design D11, R15). Pure; no WebGPU.
+ *
+ * `src/core` stays unchanged (R14.3), so the loop body of `encodePlane` for one
+ * block is re-implemented here. Moments are accumulated in the same order as
+ * `encodePlane`, so a pair's error is bit-identical to the CPU's.
+ */
+
+import { DEFAULT_ENCODE_PARAMS, type EncodeParams, type Transform } from "../core/encoder";
+import { fit, type Moments } from "../core/fit";
+import { downsample2x, makePlane, type Plane } from "../core/image";
+import { ISOMETRIES, forwardMap, type Isometry } from "../core/isometry";
+import { TOPK } from "./buffers";
+import { SENTINEL_KEY, better, type Candidate } from "./candidate";
+import { epsilonBound } from "./fitmirror";
+import { RANGE_SIZE, domainCount, domainGrid, originOf, type DomainGrid } from "./layout";
+
+const N = RANGE_SIZE * RANGE_SIZE;
+const DOMAIN = RANGE_SIZE * 2;
+
+/** Origin of a range block (pixels). */
+export interface RangeOrigin {
+  readonly rx: number;
+  readonly ry: number;
+}
+
+/** A transform together with its exact f64 error (Σ(s·a + o − b)² via fit()). */
+export interface ExactChoice {
+  readonly transform: Transform;
+  readonly error: number;
+}
+
+function extractBlock(plane: Plane, ox: number, oy: number, n: number): Float32Array {
+  const out = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const row = (oy + y) * plane.width + ox;
+    for (let x = 0; x < n; x++) out[y * n + x] = plane.data[row + x]!;
+  }
+  return out;
+}
+
+/** The 16x16 domain at (dx, dy) shrunk 2x, exactly as `buildDomainPool` does it. */
+function shrunkDomain(plane: Plane, dx: number, dy: number): Float32Array {
+  return downsample2x(makePlane(DOMAIN, DOMAIN, extractBlock(plane, dx, dy, DOMAIN))).data;
+}
+
+/** Range moments in `encodePlane` order. */
+function rangeMoments(b: Float32Array): { sb: number; sbb: number } {
+  let sb = 0, sbb = 0;
+  for (let i = 0; i < N; i++) {
+    sb += b[i]!;
+    sbb += b[i]! * b[i]!;
+  }
+  return { sb, sbb };
+}
+
+/** Domain moments in `encodePlane` order. */
+function domainMoments(shrunk: Float32Array): { sa: number; saa: number } {
+  let sa = 0, saa = 0;
+  for (let i = 0; i < N; i++) {
+    sa += shrunk[i]!;
+    saa += shrunk[i]! * shrunk[i]!;
+  }
+  return { sa, saa };
+}
+
+function pairMoments(
+  shrunk: Float32Array,
+  map: Int32Array,
+  b: Float32Array,
+  rm: { sb: number; sbb: number },
+  dm: { sa: number; saa: number },
+): Moments {
+  let sab = 0;
+  for (let i = 0; i < N; i++) sab += shrunk[map[i]!]! * b[i]!;
+  return { n: N, sa: dm.sa, sb: rm.sb, saa: dm.saa, sbb: rm.sbb, sab };
+}
+
+/**
+ * Exact moments of one (range, domain, iso) pairing, accumulated exactly as
+ * `encodePlane` does, so `fit(exactMoments(...))` equals the CPU's fit for that
+ * pair bit for bit.
+ */
+export function exactMoments(
+  plane: Plane,
+  rx: number,
+  ry: number,
+  dx: number,
+  dy: number,
+  iso: Isometry,
+): Moments {
+  const b = extractBlock(plane, rx, ry, RANGE_SIZE);
+  const shrunk = shrunkDomain(plane, dx, dy);
+  return pairMoments(shrunk, forwardMap(iso, RANGE_SIZE), b, rangeMoments(b), domainMoments(shrunk));
+}
+
+function makeTransform(
+  range: RangeOrigin,
+  dx: number,
+  dy: number,
+  iso: Isometry,
+  r: { sQ: number; oQ: number; error: number },
+): Transform {
+  return {
+    rx: range.rx,
+    ry: range.ry,
+    size: RANGE_SIZE,
+    dx,
+    dy,
+    iso,
+    sQ: r.sQ,
+    oQ: r.oQ,
+    collageRms: Math.sqrt(Math.max(0, r.error) / N),
+  };
+}
+
+/**
+ * Re-rank finalists in f64 (R15.1, R15.2). Each real finalist (key not the
+ * sentinel) is fitted from exact moments; the strictly smallest exact error
+ * wins, ties go to the lower key (the CPU's rule). Throws if there is no real
+ * finalist.
+ */
+export function refitFinalists(
+  plane: Plane,
+  range: RangeOrigin,
+  finalists: readonly Candidate[],
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+): ExactChoice {
+  const grid = domainGrid(plane.width, plane.height, params.domainStride);
+  const b = extractBlock(plane, range.rx, range.ry, RANGE_SIZE);
+  const rm = rangeMoments(b);
+  let best: { cand: Candidate; error: number; sQ: number; oQ: number; dx: number; dy: number; iso: Isometry } | null =
+    null;
+  for (const c of finalists) {
+    if (c.key === SENTINEL_KEY) continue;
+    const d = Math.floor(c.key / 8);
+    const iso = (c.key % 8) as Isometry;
+    const o = originOf(grid, d);
+    const shrunk = shrunkDomain(plane, o.x, o.y);
+    const r = fit(pairMoments(shrunk, forwardMap(iso, RANGE_SIZE), b, rm, domainMoments(shrunk)), params.quant);
+    const exact: Candidate = { err: r.error, key: c.key };
+    if (best === null || better(exact, { err: best.error, key: best.cand.key })) {
+      best = { cand: exact, error: r.error, sQ: r.sQ, oQ: r.oQ, dx: o.x, dy: o.y, iso };
+    }
+  }
+  if (best === null) throw new RangeError("refitFinalists: no real finalist");
+  return { transform: makeTransform(range, best.dx, best.dy, best.iso, best), error: best.error };
+}
+
+/** Centred sum of squares of an array, in f64. */
+function centredSumSquares(x: ArrayLike<number>): number {
+  let s = 0;
+  for (let i = 0; i < x.length; i++) s += x[i]!;
+  const mean = s / x.length;
+  let c = 0;
+  for (let i = 0; i < x.length; i++) {
+    const d = x[i]! - mean;
+    c += d * d;
+  }
+  return c;
+}
+
+/** Largest Saa_c (f64) over all domains of the image: the A in ε (D11). */
+export function saaMaxOf(plane: Plane, stride: number): number {
+  const grid = domainGrid(plane.width, plane.height, stride);
+  let max = 0;
+  for (let i = 0; i < domainCount(grid); i++) {
+    const o = originOf(grid, i);
+    const v = centredSumSquares(shrunkDomain(plane, o.x, o.y));
+    if (v > max) max = v;
+  }
+  return max;
+}
+
+/** Sbb_c (f64) of the range block at (rx, ry): the B in ε (D11). */
+export function sbbCOf(plane: Plane, rx: number, ry: number): number {
+  return centredSumSquares(extractBlock(plane, rx, ry, RANGE_SIZE));
+}
+
+/**
+ * Completeness rule (R15.3, R15.5): a block is unresolved when it has all
+ * TOPK finalists and est₄ − est₁ ≤ 2ε. With fewer real candidates than TOPK
+ * every candidate is a finalist, so nothing can be missing.
+ */
+export function isUnresolved(finalists: readonly Candidate[], eps: number): boolean {
+  const real = finalists.filter((c) => c.key !== SENTINEL_KEY);
+  if (real.length < TOPK) return false;
+  return real[TOPK - 1]!.err - real[0]!.err <= 2 * eps;
+}
+
+/**
+ * Exact search over every (domain, iso) for one range block: the per-block body
+ * of `encodePlane`, with the same scan order and strict-improvement tie rule.
+ */
+export function exactScanBlock(
+  plane: Plane,
+  rx: number,
+  ry: number,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+): ExactChoice {
+  const grid: DomainGrid = domainGrid(plane.width, plane.height, params.domainStride);
+  const count = domainCount(grid);
+  if (count === 0) throw new RangeError(`no domains fit: image ${plane.width}x${plane.height}`);
+  const b = extractBlock(plane, rx, ry, RANGE_SIZE);
+  const rm = rangeMoments(b);
+  const maps = ISOMETRIES.map((iso) => ({ iso, map: forwardMap(iso, RANGE_SIZE) }));
+  let bestError = Infinity;
+  let best: ExactChoice | null = null;
+  for (let di = 0; di < count; di++) {
+    const o = originOf(grid, di);
+    const shrunk = shrunkDomain(plane, o.x, o.y);
+    const dm = domainMoments(shrunk);
+    for (const { iso, map } of maps) {
+      const r = fit(pairMoments(shrunk, map, b, rm, dm), params.quant);
+      if (r.error < bestError) {
+        bestError = r.error;
+        best = { transform: makeTransform({ rx, ry }, o.x, o.y, iso, r), error: r.error };
+      }
+    }
+  }
+  return best!;
+}
+
+export interface ResolvedBlock {
+  readonly transform: Transform;
+  readonly unresolved: boolean;
+}
+
+/**
+ * Final transform of one range block from the kernel's finalists: exact refit
+ * when the completeness check passes, exact scan of every domain otherwise.
+ * `saaMax` comes from `saaMaxOf` (once per image).
+ */
+export function resolveBlock(
+  plane: Plane,
+  range: RangeOrigin,
+  finalists: readonly Candidate[],
+  saaMax: number,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+): ResolvedBlock {
+  const real = finalists.filter((c) => c.key !== SENTINEL_KEY);
+  if (real.length >= TOPK) {
+    const est = real[TOPK - 1]!.err;
+    const { eps } = epsilonBound({ saaMax, sbbC: sbbCOf(plane, range.rx, range.ry), est }, params.quant);
+    if (isUnresolved(real, eps)) {
+      return { transform: exactScanBlock(plane, range.rx, range.ry, params).transform, unresolved: true };
+    }
+  }
+  return { transform: refitFinalists(plane, range, real, params).transform, unresolved: false };
+}
