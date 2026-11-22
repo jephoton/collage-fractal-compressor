@@ -26,11 +26,18 @@ test("GPU self-test passes every case", async ({ page }) => {
       worst: c.maxRatio,
       blocks: c.blocks,
       absAllowance: c.absAllowanceBlocks,
+      differing: c.differingBlocks,
       unresolved: c.unresolvedBlocks,
-      gpuMs: c.gpuMs,
-      cpuMs: c.cpuMs,
+      unresolvedPct: c.unresolvedBlocks !== null && c.blocks ? +((100 * c.unresolvedBlocks) / c.blocks).toFixed(1) : null,
+      gpuMs: c.gpuMs === null ? null : +c.gpuMs.toFixed(1),
+      hostMs: c.hostMs === null ? null : +c.hostMs.toFixed(1),
+      cpuMs: c.cpuMs === null ? null : +c.cpuMs.toFixed(1),
     })),
   );
+
+  // Finding for A1 (design D11): differing blocks while nothing is unresolved and nothing failed.
+  const a1 = cases.filter((c) => c.ok && (c.differingBlocks ?? 0) > 0 && c.unresolvedBlocks === 0);
+  if (a1.length > 0) console.log(`A1 finding: differing blocks with zero unresolved in ${a1.map((c) => `${c.name}=${c.differingBlocks}`).join(", ")}`);
 
   const failed = cases.filter((c) => !c.ok);
   expect(failed, failed.map((c) => `${c.name}: ${c.detail}`).join("\n")).toEqual([]);

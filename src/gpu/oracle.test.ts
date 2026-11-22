@@ -67,6 +67,7 @@ describe("compareEncodings", () => {
         expect(r.ok).toBe(true);
         expect(r.worstRatio).toBeLessThanOrEqual(1);
         expect(r.absAllowanceBlocks).toBe(0);
+        expect(r.differingBlocks).toBe(0);
       }),
       { numRuns: 100 },
     );
@@ -155,6 +156,17 @@ describe("compareEncodings", () => {
     expect(t.size).toBe(8);
   });
 
+  it("counts blocks whose f64 error differs at all, even within the bound", () => {
+    const plane = generateImage("noise", 32, 32, 3);
+    const cpu = encodeGrey(plane);
+    const ts = cpu.transforms[0]!.slice();
+    const t = ts[0]!;
+    ts[0] = { ...t, oQ: t.oQ < 127 ? t.oQ + 1 : t.oQ - 1 };
+    const cand = withTransforms(cpu, ts);
+    const r = compareEncodings(plane, cand, cpu);
+    expect(r.differingBlocks).toBe(1);
+    expect(transformError(plane, ts[0]!)).not.toBe(transformError(plane, t));
+  });
   it("flags a block-count mismatch instead of throwing", () => {
     const plane = generateImage("noise", 32, 32, 1);
     const cpu = encodeGrey(plane);

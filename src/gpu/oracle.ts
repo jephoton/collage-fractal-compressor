@@ -88,6 +88,8 @@ export interface Comparison {
   readonly ratios: number[];
   readonly worstRatio: number;
   readonly absAllowanceBlocks: number;
+  /** Blocks whose f64 error differs from the CPU's at all (gpuErr !== cpuErr), within bound or not (R7.5, R7.9). */
+  readonly differingBlocks: number;
   readonly failures: BlockComparison[];
   /** Set when the encodings are not comparable (different length or block positions). */
   readonly mismatch?: string;
@@ -111,6 +113,7 @@ export function compareEncodings(
     ratios: [],
     worstRatio: Infinity,
     absAllowanceBlocks: 0,
+    differingBlocks: 0,
     failures: [],
     mismatch,
   });
@@ -120,6 +123,7 @@ export function compareEncodings(
   const failures: BlockComparison[] = [];
   let worst = 0;
   let allowance = 0;
+  let differing = 0;
   for (let i = 0; i < c.length; i++) {
     const gt = g[i]!;
     const ct = c[i]!;
@@ -135,6 +139,7 @@ export function compareEncodings(
     ratios.push(ratio);
     if (ratio > worst) worst = ratio;
     if (usedAbsAllowance) allowance++;
+    if (gpuErr !== cpuErr) differing++;
     if (!ok) failures.push({ index: i, gpuErr, cpuErr, ratio, ok, usedAbsAllowance });
   }
   return {
@@ -143,6 +148,7 @@ export function compareEncodings(
     ratios,
     worstRatio: worst,
     absAllowanceBlocks: allowance,
+    differingBlocks: differing,
     failures,
   };
 }

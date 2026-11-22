@@ -7,6 +7,7 @@ import { requiredLimits } from "../gpu/buffers";
 import { encodeAuto, isFallbackCode } from "../gpu/auto";
 import { requestGpuDevice, type FallbackCode, type GpuSuccess, type LimitSummary } from "../gpu/device";
 import { computeStatsIntermediates, readbackFailure, type EncodeGpuOptions } from "../gpu/encoder";
+import { domainGrid, indexOf } from "../gpu/layout";
 import { checkInvariants, compareEncodings } from "../gpu/oracle";
 import {
   DOWNSAMPLE_TOL,
@@ -16,7 +17,7 @@ import {
   expectedDomainStats,
   expectedRangeStats,
 } from "../gpu/statscheck";
-import { generateImage, type CaseKind } from "./selftest-cases";
+import { SELFTEST_CASES, generateImage, type CaseKind } from "./selftest-cases";
 
 export interface CaseResult {
   name: string;
@@ -28,6 +29,8 @@ export interface CaseResult {
   blocks: number | null;
   /** Blocks that passed only thanks to ORACLE_ABS_TOL; null when not applicable. */
   absAllowanceBlocks: number | null;
+  /** Blocks whose exact (f64) error differs from the CPU best at all; null when not applicable. */
+  differingBlocks: number | null;
   /** Blocks searched exactly on the host (completeness check failed); null when not applicable. */
   unresolvedBlocks: number | null;
   /** GPU encode wall clock (upload to Transform[], including host work); never summed with cpuMs. */
@@ -71,7 +74,7 @@ const STATS_CASES: ReadonlyArray<{ name: string; kind: CaseKind; size: number; s
 ];
 
 function fail(name: string, detail: string): CaseResult {
-  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null, backend: null };
+  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, differingBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null, backend: null };
 }
 
 async function runStatsCase(
@@ -123,6 +126,7 @@ async function runStatsCase(
     maxRatio: worst,
     blocks: got.domainCount + got.rangeCount,
     absAllowanceBlocks: null,
+    differingBlocks: null,
     unresolvedBlocks: null,
     gpuMs,
     hostMs: null,
@@ -137,6 +141,8 @@ interface EncodeCase {
   size: number;
   seed: number;
   options?: EncodeGpuOptions;
+  /** Exact-tie expectation (R9.4): every block picks domain index 0 (and iso 0 for "domain0-iso0"). */
+  tie?: "domain0" | "domain0-iso0";
 }
 
 /**
@@ -154,6 +160,38 @@ const ENCODE_CASES: ReadonlyArray<EncodeCase> = [
 ];
 
 /**
+ * Task 11 breadth: every SELFTEST_CASES entry (all kinds, sizes 32 to 256, plus
+ * the 512 timing case), extra noise seeds and the two named exact-tie cases.
+ * Constant and tiled-8 images must choose domain 0 in every block (R9.4).
+ * ENCODE_CASES stay first and unchanged (the forced-fallback test uses two).
+ */
+const EXTRA_CASES: ReadonlyArray<EncodeCase> = [
+  { name: "noise-32-s2", kind: "noise", size: 32, seed: 9001 },
+  { name: "noise-32-s3", kind: "noise", size: 32, seed: 9002 },
+  { name: "noise-64-s2", kind: "noise", size: 64, seed: 9003 },
+  { name: "noise-128-s2", kind: "noise", size: 128, seed: 9004 },
+  { name: "constant-tie", kind: "constant", size: 64, seed: 9005, tie: "domain0-iso0" },
+  { name: "tiled8-tie", kind: "tiled-8", size: 64, seed: 9006, tie: "domain0" },
+];
+
+function breadthCases(): EncodeCase[] {
+  const fromList: EncodeCase[] = SELFTEST_CASES.map((c) => ({
+    name: c.name,
+    kind: c.kind,
+    size: c.width,
+    seed: c.seed,
+    ...(c.kind === "constant" ? { tie: "domain0-iso0" as const } : c.kind === "tiled-8" ? { tie: "domain0" as const } : {}),
+  }));
+  // The 512 timing case goes last so a slow case does not hide the others.
+  return [
+    ...ENCODE_CASES,
+    ...EXTRA_CASES,
+    ...fromList.filter((c) => c.name !== "timing-512"),
+    ...fromList.filter((c) => c.name === "timing-512"),
+  ];
+}
+
+/**
  * Encode through `encodeAuto` (GPU, or CPU when forced or failed), compare with
  * the CPU oracle, check the invariants. The GPU and CPU times stay separate: on
  * the GPU backend the CPU encode is run here as the oracle and timed on its own.
@@ -165,6 +203,7 @@ async function runEncodePlane(
   label: string,
   options: EncodeGpuOptions,
   forceFallback?: FallbackCode,
+  tie?: EncodeCase["tie"],
 ): Promise<CaseResult> {
   const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
     ...(gpu ? { gpu } : {}),
@@ -180,7 +219,15 @@ async function runEncodePlane(
   }
   const cmp = compareEncodings(plane, r.encoding, cpu);
   const inv = checkInvariants(r.encoding, plane);
-  const ok = cmp.ok && inv.length === 0 && !cmp.mismatch && (forceFallback === undefined || r.backend === "cpu");
+  // R9.4: in the exact-tie cases every block must choose domain index 0 (and iso 0 for a constant image).
+  let tieBad = 0;
+  if (tie) {
+    const grid = domainGrid(plane.width, plane.height, DEFAULT_ENCODE_PARAMS.domainStride);
+    for (const t of r.encoding.transforms[0] ?? []) {
+      if (indexOf(grid, t.dx, t.dy) !== 0 || (tie === "domain0-iso0" && t.iso !== 0)) tieBad++;
+    }
+  }
+  const ok = cmp.ok && inv.length === 0 && !cmp.mismatch && tieBad === 0 && (forceFallback === undefined || r.backend === "cpu");
   const bad = cmp.failures
     .slice(0, 3)
     .map((f) => `block ${f.index} gpu ${f.gpuErr.toPrecision(8)} cpu ${f.cpuErr.toPrecision(8)}`)
@@ -190,10 +237,11 @@ async function runEncodePlane(
     `${label}: backend ${r.backend}` +
     (r.fallback ? ` (fallback [${r.fallback.code}] ${r.fallback.message})` : "") +
     `, worst gpuErr/cpuErr ${cmp.worstRatio.toPrecision(8)}, ${cmp.failures.length} blocks over bound` +
-    `, ${cmp.absAllowanceBlocks} on abs allowance` +
+    `, ${cmp.absAllowanceBlocks} on abs allowance, ${cmp.differingBlocks} differ from CPU error` +
     (d
       ? `, ${d.unresolvedBlocks} of ${cmp.blocks} unresolved, ${d.dispatches} dispatch(es), device ${d.deviceMs.toFixed(1)} ms + host ${d.hostMs.toFixed(1)} ms`
       : "") +
+    (tie ? `, tie check ${tieBad === 0 ? "ok" : `FAIL (${tieBad} blocks off domain 0)`}` : "") +
     (cmp.mismatch ? `, MISMATCH ${cmp.mismatch}` : "") +
     (inv.length > 0 ? `, INVARIANTS ${inv.slice(0, 3).map((v) => `#${v.index} ${v.reason}`).join("; ")}` : "") +
     (bad ? `, FAILURES ${bad}` : "");
@@ -204,6 +252,7 @@ async function runEncodePlane(
     maxRatio: cmp.worstRatio,
     blocks: cmp.blocks,
     absAllowanceBlocks: cmp.absAllowanceBlocks,
+    differingBlocks: cmp.differingBlocks,
     unresolvedBlocks: d?.unresolvedBlocks ?? null,
     gpuMs: r.timings.gpuMs,
     hostMs: d?.hostMs ?? null,
@@ -213,7 +262,7 @@ async function runEncodePlane(
 }
 async function runEncodeCase(gpu: GpuSuccess | undefined, c: EncodeCase, forceFallback?: FallbackCode): Promise<CaseResult> {
   const plane = generateImage(c.kind, c.size, c.size, c.seed);
-  return runEncodePlane(gpu, c.name, plane, `${c.kind} ${c.size}x${c.size} seed ${c.seed}`, c.options ?? {}, forceFallback);
+  return runEncodePlane(gpu, c.name, plane, `${c.kind} ${c.size}x${c.size} seed ${c.seed}`, c.options ?? {}, forceFallback, c.tie);
 }
 
 // ---------------------------------------------------------------------------
@@ -284,8 +333,10 @@ function render(cases: CaseResult[]): void {
       c.maxRatio === null ? "" : c.maxRatio.toExponential(2),
       c.blocks === null ? "" : String(c.blocks),
       c.absAllowanceBlocks === null ? "" : String(c.absAllowanceBlocks),
+      c.differingBlocks === null ? "" : String(c.differingBlocks),
       c.unresolvedBlocks === null ? "" : String(c.unresolvedBlocks),
       c.gpuMs === null ? "" : c.gpuMs.toFixed(1),
+      c.hostMs === null ? "" : c.hostMs.toFixed(1),
       c.cpuMs === null ? "" : c.cpuMs.toFixed(1),
     ];
     for (const text of cells) {
@@ -310,7 +361,7 @@ async function runForcedFallback(code: FallbackCode, userAgent: string): Promise
   if (envEl) envEl.textContent = `Browser: ${userAgent}\nAdapter: not used (forced fallback)`;
   window.__selftest = { status: "running", env, cases };
   for (const c of ENCODE_CASES.slice(0, 2)) {
-    if (status) status.textContent = `Running ${c.name} (forced fallback ${code})…`;
+    if (status) status.textContent = `Running ${c.name} (forced fallback ${code})ï¿½`;
     cases.push(await runEncodeCase(undefined, c, code));
     render(cases);
   }
@@ -378,7 +429,7 @@ async function main(): Promise<void> {
     cases.push(await runStatsCase(gpu, c));
     render(cases);
   }
-  for (const c of ENCODE_CASES) {
+  for (const c of breadthCases()) {
     if (status) status.textContent = `Running ${c.name}â€¦`;
     cases.push(await runEncodeCase(gpu, c));
     render(cases);
