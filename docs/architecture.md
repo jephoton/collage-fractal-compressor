@@ -61,6 +61,13 @@ hook. Learning plan: [learning/track.md](learning/track.md).
 
 ## Commands
 
-Not set up yet. Expected once scaffolded: `pnpm install`, `pnpm dev`,
-`pnpm test`, `pnpm test:gpu`, `pnpm shaders:check`, `pnpm study`.
-Update this section once verified.
+Verified:
+
+- `pnpm install`
+- `pnpm test`: Vitest over `src/**` and `studies/**`, including fast-check properties
+- `pnpm typecheck`: `tsc --noEmit`
+- `pnpm study`: confidence study over `test-images/*.png` at k = 2, 4; writes
+  `studies/results/confidence.csv` and prints the summary (~30 s for 8 images)
+
+Defined but not yet verified: `pnpm dev`, `pnpm build`, `pnpm shaders:check`.
+Planned: `pnpm test:gpu`.

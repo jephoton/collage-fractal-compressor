@@ -31,6 +31,20 @@ every invented detail. Learning goal: GPU programming and shaders.
     `encoder.ts` (CPU reference encoder + data model), `decoder.ts`
     (**author-owned body, implemented**).
   - Toolchain: pnpm + Vite 8 + Vitest 5 + fast-check 4, strict TS (ESM).
+- **Spec `confidence-study` (M2): tasks 1–8 done; task 9 (author's go/no-go
+  decision) and task 10 (close-out) outstanding.** 112 tests pass, typecheck
+  clean.
+  - `metrics.ts` gained `spearman` and `localVariance`; `studies/` holds the
+    pipeline (`confidence.ts`), CSV, bootstrap summary (`summarize.ts`), helper
+    libs and the `pnpm study` entrypoint (`run.ts`).
+  - The author extended `decoder.ts` to integer zoom k (needed by the study).
+  - Study images: 8 public-domain 512×512 greyscale crops in `test-images/`,
+    sources and licences in `test-images/SOURCES.md`.
+  - **Study result (not yet a recorded decision):** collage error out-ranks the
+    variance baseline at both factors. k=2: Spearman 0.989 [0.989, 0.990] vs
+    0.950 [0.947, 0.953]. k=4: 0.965 [0.961, 0.968] vs 0.946 [0.938, 0.952].
+    The summary's rule (collage CI entirely above variance CI) reports GO.
+    10,240 blocks; CSV in `studies/results/confidence.csv`.
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -53,18 +67,16 @@ every invented detail. Learning goal: GPU programming and shaders.
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
-  and L2 (CPU decoder body) done. L3 (read `search.wgsl` with `gpu-tutor`)
+  and L2 (CPU decoder body, now with integer zoom k) done. L3 (read `search.wgsl` with `gpu-tutor`)
   unblocks when the `gpu-encoder` spec lands.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
 1. ~~git + public repo~~, ~~guard hook check~~, ~~`core-codec` (tasks 1–9)~~ done.
-2. **Spec `confidence-study` (M2, the riskiest assumption).** Decide whether
-   collage error predicts true zoom error vs a local-variance baseline. Adds
-   `pnpm study`, Spearman correlation in `metrics.ts`, and writes
-   `studies/results/confidence.csv`. Needs study images + `test-images/SOURCES.md`.
-   Record the go/no-go as `docs/decisions/0003-…` before `gpu-encoder`.
+2. **Finish `confidence-study` (M2).** Author reviews the study numbers above
+   and writes `docs/decisions/0003-…` (task 9); then Kiro runs task 10
+   (close-out). Then start spec `gpu-encoder` (M3), which unblocks L3.
 3. Still outstanding from handoff §0: check the official Devpost rules,
    `cargo install naga-cli` (needed from M3; hooks warn-and-skip without it),
    confirm Chrome for Playwright MCP. Kiro credits: request submitted, current
@@ -77,8 +89,11 @@ every invented detail. Learning goal: GPU programming and shaders.
   override, deleted afterwards.
 - `core-tests` runs the full Vitest suite on every `src/core` save (180s
   timeout). Revisit scoping/timeout if it gets slow as properties accumulate.
-- `test-images/SOURCES.md` does not exist yet; create it with source + licence
-  per image when the first hero/study images are added (M1–M2).
+- The decoder's doc comment (author-owned file) still says k > 1 throws and
+  names the parameter `k`; the code handles integer zoom ≥ 1. Author to update.
+- `studies/results/confidence.csv` is ~1.1 MB (10,240 rows). Fine to track, but
+  it grows with images and factors; revisit if more are added.
+- Study timing: `pnpm study` takes ~30 s on the 8 images (CPU, k = 2 and 4).
 - A fast-check property surfaced that the encoder needs images ≥ 2× the range
   size (an 8×8 image has no 16×16 domain); `encodePlane` throws "no domains fit"
   with a clear message, and a unit test pins that behaviour.
@@ -92,4 +107,7 @@ every invented detail. Learning goal: GPU programming and shaders.
   November 2026 but haven't been loaded in Kiro yet.
 - The confidence heat-map depends on the M2 study; provenance does not.
 - Steering references the whole brief; narrow it if credit use is high.
-- Licences for the study dataset and hero photos must be checked and recorded.
+- Study images are recorded in SOURCES.md; hero photos for the UI still need choosing.
+- The study uses 8 greyscale crops. Strong correlations for both predictors
+  partly reflect that blocks with more detail are harder for any method; the
+  margin between collage and variance is what supports the claim.
