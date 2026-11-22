@@ -17,6 +17,9 @@ test("GPU self-test passes every case", async ({ page }) => {
     throw new Error(`WebGPU unavailable in the test browser. ${reason}`);
   }
 
+  console.log(`Adapter: ${env.adapter}\nBrowser: ${env.userAgent}`);
+  console.table(cases.map((c) => ({ name: c.name, ok: c.ok, worstOverTol: c.maxRatio, blocks: c.blocks, gpuMs: c.gpuMs })));
+
   const failed = cases.filter((c) => !c.ok);
   expect(failed, failed.map((c) => `${c.name}: ${c.detail}`).join("\n")).toEqual([]);
 });
