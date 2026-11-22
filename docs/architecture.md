@@ -4,7 +4,8 @@
 coding revived with WebGPU, for the Kiroween 2026 Resurrection category.
 Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
 [0001](decisions/0001-choose-fractal-webgpu.md),
-[0002](decisions/0002-single-focus-transparent-zoom.md).
+[0002](decisions/0002-single-focus-transparent-zoom.md),
+[0004](decisions/0004-gpu-encoder-precision.md).
 
 ## Components and boundaries
 
@@ -13,6 +14,12 @@ src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check
             image, isometry, fit, encoder, decoder, quadtree, provenance,
             confidence, metrics
 src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
+            device (adapter, limits, errors), layout (domain grid, dispatch
+            plan), buffers (limits, packing), candidate (order, top-4 merge),
+            fitmirror (f32/f64 fit mirror, ε bound), refit (host exact refit,
+            completeness check), oracle (GPU vs CPU check), auto (GPU with CPU
+            fallback), encoder (passes and readback), shaders/ (downsample,
+            stats, search; decode.wgsl comes with gpu-decoder)
 src/app/    the product UI and the /selftest page
 studies/    the confidence study (scripts, CSV results)
 test-images/  licence-checked images + SOURCES.md
@@ -69,5 +76,11 @@ Verified:
 - `pnpm study`: confidence study over `test-images/*.png` at k = 2, 4; writes
   `studies/results/confidence.csv` and prints the summary (~30 s for 8 images)
 
-Defined but not yet verified: `pnpm dev`, `pnpm build`, `pnpm shaders:check`.
-Planned: `pnpm test:gpu`.
+- `pnpm dev`: Vite dev server (used by Playwright's `webServer`)
+- `pnpm build`: verified 2026-11-20 (builds `index.html` and `selftest.html`;
+  prints a Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning for `src/gpu/encoder.ts`,
+  imported both statically and dynamically; harmless)
+- `pnpm shaders:check`: naga 30.0.2 validates `downsample.wgsl`, `stats.wgsl`,
+  `search.wgsl`
+- `pnpm test:gpu`: Playwright, headed Chrome with WebGPU, runs the 42 `/selftest`
+  cases and the forced-fallback test (~1 min)

@@ -49,6 +49,30 @@ every invented detail. Learning goal: GPU programming and shaders.
       collage better on 15 of 24. No advantage over texture.
     - With 8 images, k=4 looked like a narrow win (+0.019); the extra 16
       removed it.
+- **Spec `gpu-encoder` (M3): COMPLETE (tasks 1–13).** `pnpm test`: 24 files,
+  223 tests pass. `pnpm typecheck` clean. `pnpm shaders:check`: `downsample.wgsl`,
+  `stats.wgsl`, `search.wgsl` valid (naga 30.0.2). `pnpm test:gpu`: 2 Playwright
+  tests pass (42 `/selftest` cases plus forced fallback), ~1 min, headed Chrome.
+  `pnpm build` runs clean. Decision: [0004](decisions/0004-gpu-encoder-precision.md).
+  - `src/gpu/`: `device.ts` (adapter, limits, error scopes, fallback codes),
+    `layout.ts` (domain grid, dispatch plan), `buffers.ts` (limits, packing),
+    `candidate.ts` (order, top-4 merge), `fitmirror.ts` (f32/f64 fit mirror, ε
+    bound), `refit.ts` (host exact refit, completeness check, exact scan),
+    `oracle.ts`, `auto.ts` (`encodeAuto`, CPU fallback), `encoder.ts` (passes,
+    readback), `shaders/` (`downsample`, `stats`, `search`).
+  - Hardware: AMD RDNA 2 (adapter reported as amd / rdna-2), Chrome 157, Windows.
+  - Oracle: every case has worst gpuErr/cpuErr = 1, 0 blocks on the absolute
+    allowance, 0 differing blocks (GPU exact error equals CPU best in every
+    block). Exact-tie cases (constant, tiled-8) pick domain 0 (iso 0 for constant).
+  - Timings: timing-512 (smooth-noise 512×512, seed 5120): GPU 315 ms (host part
+    131 ms) vs CPU `encodeGrey` 31.7 s, 0 unresolved blocks. 256×256 noise: GPU
+    ~80 ms vs CPU ~1.9 s. Real study photos at 256×256: 0–4 % unresolved, GPU
+    106–394 ms vs CPU 1.6–2.2 s.
+  - Accepted by the author: centred-moment error evaluation (D3), top-4
+    finalists with host f64 re-rank and ε completeness check (D11), oracle bound
+    unchanged at 1e-4 relative + 1e-2 absolute (D6).
+  - Weakness: flat, gradient, tiled and near-flat images are 88–100 %
+    unresolved (see Known findings).
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -62,29 +86,37 @@ every invented detail. Learning goal: GPU programming and shaders.
       intercepts the delete tool, so its matcher was widened to
       `write|str_replace|append|delete` and the `.kiro/allow-author-edits`
       override is required to remove a stub.
-    - `wgsl-validate`: not yet exercised (no `.wgsl` files yet).
+    - `wgsl-validate` (PostFileSave, `\.wgsl$`): **pending user confirmation.**
+      No hook output was seen when agents wrote `.wgsl` files. To check: open
+      `search.wgsl` in the IDE, add a stray `;`, save, confirm naga's error
+      appears, revert.
     - `core-tests`, `usage-journal`: active (scaffold landed; `pnpm test` runs).
-  - Custom agents: `.kiro/agents/` (gpu-tutor, shader-reviewer) — loaded, not yet used.
-  - MCP: `.kiro/settings/mcp.json` (Playwright with Chrome) — not yet exercised.
+  - Custom agents: `.kiro/agents/`. `shader-reviewer`: used in gpu-encoder task
+    12. `gpu-tutor`: not yet used.
+  - MCP: `.kiro/settings/mcp.json` (Playwright with Chrome): used in task 12;
+    the reviewer opened `/selftest` and read the 42-case table.
 - Kiro run guide: [kiro/handoff.md](kiro/handoff.md); paste-ready prompts:
   [kiro/prompts.md](kiro/prompts.md); spec inputs:
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
-  and L2 (CPU decoder body, now with integer zoom k) done. L3 (read `search.wgsl` with `gpu-tutor`)
-  unblocks when the `gpu-encoder` spec lands.
+  and L2 (CPU decoder body, now with integer zoom k) done. L3 (read
+  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) is **unblocked**.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
-1. ~~git + public repo~~, ~~guard hook check~~, ~~`core-codec` (tasks 1–9)~~ done.
-2. **Finish `confidence-study` (M2).** Author reviews the study numbers above
-   and writes `docs/decisions/0003-…` (task 9); then Kiro runs task 10
-   (close-out). Then start spec `gpu-encoder` (M3), which unblocks L3.
-3. Still outstanding from handoff §0: check the official Devpost rules,
-   `cargo install naga-cli` (needed from M3; hooks warn-and-skip without it),
-   confirm Chrome for Playwright MCP. Kiro credits: request submitted, current
-   balance sufficient.
+1. ~~git + public repo~~, ~~guard hook check~~, ~~`core-codec`~~,
+   ~~`gpu-encoder`~~ done.
+2. **(a)** Author writes `docs/decisions/0003-…` for the confidence study
+   (outstanding; `confidence-study` tasks 9 and 10 remain, task 10 is Kiro's
+   close-out after 0003).
+3. **(b)** Author starts L3 with the `gpu-tutor` agent.
+4. **(c)** Decide the two open GPU findings: the default dispatch cap, and the
+   unresolved rate on flat images.
+5. **(d)** Next spec: `gpu-decoder` (M4), which contains the author-owned `decode.wgsl` (L4).
+6. Also: confirm the `wgsl-validate` hook (see Kiro setup) and check the official
+   Devpost rules. Kiro credits: request submitted, current balance sufficient.
 
 ## Known findings
 
@@ -105,20 +137,24 @@ every invented detail. Learning goal: GPU programming and shaders.
   implemented") and skips the 4 behaviour tests so the suite stays green; they
   activate the moment the body is implemented. No manual toggling needed.
 
-## gpu-encoder: open findings from the task 12 shader review
-
-- **High (design change, not fixed):** default is one dispatch and one submit
+- **gpu-encoder, high (task 12 review; design change, not fixed):** default is one dispatch and one submit
   per encode (`encoder.ts` `planDispatches`); no default `maxRangesPerDispatch`
   guards the Windows GPU watchdog. Not reachable today (device limits only
   allow up to 512×512; timing-512 device part ≈ 172 ms). Decide a default cap
   and separate submits before raising the size limit.
-- **Medium (open):** flat, gradient, tiled and near-flat images are 89–100 %
-  "unresolved"; each goes to the exact host scan, which equals CPU `encodeGrey`
+- **gpu-encoder, medium (open):** flat, gradient, tiled and near-flat images are
+  88–100 % "unresolved"; each goes to the exact host scan, which equals CPU `encodeGrey`
   work. After building the domain pool once per encode, constant-256 host
   ≈ 3.45 s vs CPU 1.8 s. The GPU path is slower than the CPU on such images.
   Fixing it needs exact-tie handling or a changed completeness rule (design D11).
   State the unresolved fraction beside any benchmark.
-- **Low (open):** `saaMaxOf` and `lazyPool` each recompute shrunk domains;
+- **gpu-encoder, A1 (open):** the assumption that no s/o code flips occur
+  outside the finalists is unproved. No violation observed (0 flips in 40,000
+  mirror pairs; 0 differing blocks on the GPU).
+- **gpu-encoder, spec wording:** requirement R4.3 / Property 5 claimed limits
+  are monotone in pixel count; false (16×1000 has 124 domains, 100×100 has
+  121). Amended to per-dimension monotonicity (w₁ ≤ w₂ and h₁ ≤ h₂).
+- **gpu-encoder, low (open):** `saaMaxOf` and `lazyPool` each recompute shrunk domains;
   pool memory is ~400 B per domain with no guard; `Params.dispatchX` is packed
   but unused by the shader; downsample dispatch is not clamped to the
   per-dimension workgroup limit (unreachable at current sizes).

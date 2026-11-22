@@ -73,6 +73,6 @@ Answer without notes: the self-check questions in brief §5.6, plus:
 |---|---|---|
 | L1 | done | s, o derived and checked; E expanded; flat-domain case (s = 0, o = mean b). Revisit: which sums are reusable, and why only Σab changes with the isometry |
 | L2 | done | CPU decoder body written by hand; all decoder tests pass (gradient ~51.6 dB from mid-grey, 12 iters). Two buffers so each sweep reads a frozen previous image; s/o/iso-map precomputed per transform since they're constant across iterations. Extended to integer zoom k: canvas ×k, start enlarged by pixel repeat, origins/sizes/iso-map scaled by k, s/o unchanged. A zoom-2 probe found three bugs before it passed: `prev` sized to the start image, enlarge loop reading and writing swapped, domain size not scaled. Doc comment still to update |
-| L3 | blocked on `gpu-encoder` | |
+| L3 | unblocked | Read `src/gpu/shaders/search.wgsl` with the `gpu-tutor` agent. Its comments are linted by `src/gpu/shaders/search-comments.test.ts` (workgroup memory, barriers, reduction, tie-break, why finalists are re-ranked on the host). |
 | L4 | blocked on `gpu-decoder` | |
 | L5 | not started | |
