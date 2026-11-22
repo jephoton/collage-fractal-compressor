@@ -158,9 +158,11 @@ guessed, so the search kernel stays under the default 16 KB limit (`gpu.md`).
 2. THE Buffers module SHALL compute `requiredLimits(width, height, params)`
    covering workgroup invocations, workgroup size X, workgroup storage size,
    storage buffers per stage, and the largest storage buffer size.
-3. **[P]** FOR ANY two image sizes where the first has no more pixels than the
-   second (same params), every required limit for the first SHALL be ≤ the
-   corresponding limit for the second.
+3. **[P]** FOR ANY two image sizes where the first is no wider and no taller
+   than the second (w₁ ≤ w₂ and h₁ ≤ h₂, same params), every required limit for
+   the first SHALL be ≤ the corresponding limit for the second. (Amended in task
+   13: the earlier "no more pixels" wording is false, because 16×1000 has 124
+   domains and 100×100 has 121; property 5 found this.)
 4. THE GPU_Encoder SHALL perform exactly one `mapAsync` readback per encode, on a
    single staging buffer holding `rangeCount · 32` bytes (4 finalist records of
    8 bytes per range block).

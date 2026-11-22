@@ -1,0 +1,230 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Scaffold `/selftest` and `pnpm test:gpu`": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351340751
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351359278
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351727465
+      }
+    ],
+    "2. Domain and dispatch geometry (`src/gpu/layout.ts`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351340898
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351360195
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351727667
+      }
+    ],
+    "3. Sizes, limits and packing (`src/gpu/buffers.ts`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341068
+      }
+    ],
+    "4. Candidate order and the centred fit mirror (`candidate.ts`, `fitmirror.ts`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341171
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351360662
+      }
+    ],
+    "5. Oracle and selftest case generators (`src/gpu/oracle.ts`, `src/app/selftest-cases.ts`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341269
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351361868
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351727823
+      }
+    ],
+    "6. Device acquisition (`src/gpu/device.ts`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341366
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795352752757
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353105156
+      }
+    ],
+    "7. Downsample and statistics passes": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341463
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353136194
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353381973
+      }
+    ],
+    "8. Search kernel and first end-to-end encode (`shaders/search.wgsl`, `encodeGpu`)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341556
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353393133
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353894513
+      }
+    ],
+    "9. Shader comment lint and validation": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341650
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353907013
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795354160006
+      }
+    ],
+    "10. Fallback, `encodeAuto` and timings": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341746
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353907164
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795354160118
+      }
+    ],
+    "11. Oracle breadth, exact ties and the 512 timing case": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351341857
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795354174806
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795354497709
+      }
+    ],
+    "12. Shader review": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351342012
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795354509174
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795356555459
+      }
+    ],
+    "13. Close-out": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795351342108
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795356569981
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795356729926
+      }
+    ],
+    "3. Sizes, limits and packing (`src/gpu/buffers.ts`) (revised for D11: top-4 record)": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795352562131
+      },
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795352737325
+      }
+    ],
+    "4. **REDO (revised for D11):** candidate order, top-4 merge, centred fit mirror,": [
+      {
+        "executionId": "1ccde9d5-6d0e-4cd0-b652-b3098a0d4aaa",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795353104994
+      }
+    ]
+  }
+}

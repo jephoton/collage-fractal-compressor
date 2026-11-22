@@ -308,7 +308,7 @@ sqrt round trip), and requires
 ```
 gpuErr ≤ cpuErr · (1 + ORACLE_REL_TOL) + ORACLE_ABS_TOL
 ORACLE_REL_TOL = 1e-4        (seed §3)
-ORACLE_ABS_TOL = 1e-2        (grey levels², proposed; see Open questions)
+ORACLE_ABS_TOL = 1e-2        (grey levels², accepted by the author)
 ```
 
 The absolute term exists because for near-perfect fits (E ≈ 0) a relative-only
@@ -562,26 +562,27 @@ by `n·δ̂²`, so they always become finalists); that is not built unless neede
 
 ## Open questions
 
-1. **ORACLE_ABS_TOL = 1e-2 grey²** (D6) is kept unchanged; with D11 it is
-   headroom rather than an expected allowance. The seed states a purely relative
-   1e-4. Sign-off remains with the author.
-2. **Centred-moment arithmetic (D3)** is kept for the kernel's estimate; the
-   final error now comes from `fit()` on exact moments (D11), so the seed's
-   "must match fit.ts exactly" holds for every returned transform. Resolved by
-   D11; record as a decision in task 13.
-3. **URL form**: `/selftest` (rewritten) vs `/selftest.html`. Design assumes both work.
-4. **Unresolved-block rate is unmeasured.** ε is a worst-case bound (about 35
-   grey² at A = B = 10⁶, a few grey² for typical photo blocks). If the gap
-   between the best and fourth f32 estimate is often below 2ε on textured
-   images, many blocks fall back to the slow host scan. Levers if so: (a) the
-   sharper one-sided rule `est₄ − ε > min exact error of the finalists`, which is
-   implied by the current rule and never marks more blocks unresolved; (b)
-   K = 8 finalists, which needs workgroup size 128 to stay under 16 KB; (c)
-   a per-candidate ε using each candidate's own Saa_c. Decide after the 512 case.
-5. **Assumption A1 (code flips)** is stated, not proved (D11). Confirm that
-   measuring it (task 4) and the oracle (task 11) is acceptable, or ask for the
-   kernel ambiguity penalty up front.
-6. **ε is computed on the host** from f64 `A = Saa_max` and `B = Sbb_c`, not
+1. **RESOLVED (accepted by the author):** ORACLE_ABS_TOL = 1e-2 grey² (D6) stays
+   unchanged; with D11 it is headroom rather than an expected allowance. The
+   oracle reported 0 blocks on the allowance. See decision 0004.
+2. **RESOLVED (accepted by the author):** centred-moment arithmetic (D3) is kept
+   for the kernel's estimate; the final error comes from `fit()` on exact
+   moments (D11), so every returned transform matches `fit.ts`. Recorded in
+   decision 0004.
+3. **RESOLVED:** `/selftest` (rewritten) and `/selftest.html` both work.
+4. **OPEN:** unresolved-block rate on flat images. Measured: 0–4 % on real
+   photos at 256×256, but 88–100 % on flat, gradient, tiled and near-flat
+   images, where the host exact scan is ~1.5–2× the CPU encoder. Needs a design
+   change (exact-tie handling or a changed completeness rule). Levers (a)–(c)
+   from the earlier text (sharper one-sided rule, K = 8 finalists at workgroup
+   128, per-candidate ε) remain untried. State the unresolved fraction beside
+   any benchmark.
+5. **OPEN:** assumption A1 (code flips) is not proved (D11). No violation was
+   observed: 0 flips in 40,000 mirror pairs and 0 differing blocks on the GPU.
+6. **OPEN:** no default dispatch cap against the Windows GPU watchdog. Not
+   reachable today (limits allow ≤ 512×512; timing-512 device part ~172 ms).
+   Decide before raising the size limit.
+7. **ε is computed on the host** from f64 `A = Saa_max` and `B = Sbb_c`, not
    returned by the kernel, so the record stays 32 B and the formula lives in one
    tested TypeScript function.
 
@@ -631,8 +632,12 @@ and is ≤ 16 384 (equal to 16 384 at range 16, workgroup 256).
 
 ### Property 5: Required limits are monotone in image size
 
-For any two image sizes with pixel counts p₁ ≤ p₂ and the same params, every
+For any two image sizes with w₁ ≤ w₂ and h₁ ≤ h₂ and the same params, every
 required limit for the first is ≤ the same limit for the second.
+
+*Amended in task 13:* the earlier wording used pixel counts p₁ ≤ p₂, which is
+false (16×1000 has 124 domains, 100×100 has 121). Monotonicity holds per
+dimension only.
 
 **Validates: Requirements 4.3**
 
