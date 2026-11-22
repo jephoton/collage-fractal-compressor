@@ -18,7 +18,18 @@ test("GPU self-test passes every case", async ({ page }) => {
   }
 
   console.log(`Adapter: ${env.adapter}\nBrowser: ${env.userAgent}`);
-  console.table(cases.map((c) => ({ name: c.name, ok: c.ok, worstOverTol: c.maxRatio, blocks: c.blocks, gpuMs: c.gpuMs })));
+  console.table(
+    cases.map((c) => ({
+      name: c.name,
+      ok: c.ok,
+      worst: c.maxRatio,
+      blocks: c.blocks,
+      absAllowance: c.absAllowanceBlocks,
+      unresolved: c.unresolvedBlocks,
+      gpuMs: c.gpuMs,
+      cpuMs: c.cpuMs,
+    })),
+  );
 
   const failed = cases.filter((c) => !c.ok);
   expect(failed, failed.map((c) => `${c.name}: ${c.detail}`).join("\n")).toEqual([]);
