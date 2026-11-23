@@ -4,6 +4,14 @@
 > Decisions: [0001](../decisions/0001-choose-fractal-webgpu.md),
 > [0002](../decisions/0002-single-focus-transparent-zoom.md).
 > Companion brief (parked): [setun-bitnet.md](setun-bitnet.md).
+>
+> **Superseded in part by [decision 0005](../decisions/0005-living-photo-pivot.md)
+> (2026-11-23):** the product is now a real-time "living photo" (dream slider,
+> infinite zoom), not a provenance checker. §1–§3 (pitch, audience, scope), §5.4–§5.5
+> and §6.5 (provenance and confidence features), §7 (product flow) and §10
+> (milestones) are replaced by 0005 and `.kiro/steering/product.md`. The maths
+> (§4, §5.1–§5.3), the architecture (§6.1–§6.4), testing (§9) and risks (§12)
+> still apply.
 
 ## 1. The one idea
 

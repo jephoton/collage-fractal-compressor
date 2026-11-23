@@ -65,49 +65,61 @@ Goal: WebGPU search matching the CPU reference. §6.3, `.kiro/steering/gpu.md`.
 
 ## 4. `gpu-decoder` (M4)
 
-Goal: GPU decode with zoom and iteration capture. §6.4.
+Goal: GPU decode with zoom, editable s and o, warm start and iteration capture.
+§6.4, decision 0005.
 
-- THE SYSTEM SHALL decode at zoom k ∈ {1, 2, 4, 8} from any start image.
-- GPU and CPU decodes of the same encoding SHALL differ by ≤ 1 grey level.
+- THE SYSTEM SHALL decode at any integer zoom k ≥ 1 from any start image.
+- THE SYSTEM SHALL decode encodings with mixed block sizes (4, 8, 16), so
+  adaptive blocks (M5) need no decoder change.
+- THE SYSTEM SHALL take real-valued s and o per transform from a buffer the host
+  can rewrite, so the dream slider changes them without re-encoding.
+- GPU and CPU decodes of the same transforms SHALL differ by ≤ 1 grey level.
+- WHEN parameters change slightly THE SYSTEM SHALL continue from the current
+  image (warm start) for a few rounds instead of restarting.
 - THE SYSTEM SHALL capture selected iterates for the "how it works" scrubber.
+- **[P]** The real-valued CPU reference decode SHALL equal the author's
+  `decode()` when s and o are the dequantised codes.
 
-Author-owned task: body of `src/gpu/shaders/decode.wgsl`. Kiro writes bindings,
-the empty entry point, host code and self-test cases, then stops on that task.
+Author-owned task: body of `src/gpu/shaders/decode.wgsl` (learning track L4).
+Kiro writes bindings, the empty entry point, host code and self-test cases, then
+stops on that task.
 
-## 5. `provenance-confidence` (M5)
+## 5. `adaptive-blocks` (M5)
 
-Goal: the core product features. §5.4–§5.5, §6.5.
+Goal: picture quality. Quadtree blocks (16/8/4) on the CPU first, then in the GPU
+search, plus overlapped grids (4 shifted encodings, tent-weighted blend).
+Prototype numbers in decision 0005.
 
-- **[P]** FOR ANY encoding, zoom k and output pixel p, recomputing p from its
-  reported source pixels, s and o SHALL equal the decoded value within 1e-3.
-- **[P]** FOR ANY p, the reported source region SHALL lie inside the image and
-  be 2×2 pixels on the zoom-k canvas.
-- **[P]** A provenance chain of length n SHALL contain n hops, each satisfying the property above.
-- THE SYSTEM SHALL compute per-block confidence from RMS collage error with quantised s, o.
-- WHEN the confidence study was a no-go THE SYSTEM SHALL label the overlay as
-  a "self-similarity map" rather than "confidence" (see the M2 decision).
-
-## 6. `colour-quadtree` (M6)
-
-Goal: photo-quality zoom. §6.1–§6.2.
-
-- **[P]** FOR ANY RGB pixel, RGB → YCbCr → RGB SHALL round-trip within 1 level.
 - **[P]** FOR ANY quadtree, leaves SHALL tile the image exactly (no gaps or overlaps).
-- WHEN a block's error exceeds the split threshold and it's above minRange THE
-  SYSTEM SHALL split it into four.
+- WHEN a block's error exceeds the split threshold and it's above the minimum
+  size THE SYSTEM SHALL split it into four.
+- **[P]** Overlap weights SHALL be positive everywhere and the blended pixel
+  SHALL lie within the range of its inputs.
+- GPU search for each block size SHALL pass the existing oracle against the CPU.
+
+## 6. `effects` (M6)
+
+Goal: the product features. Decision 0005.
+
+- Dream slider λ ∈ [0, 1]: s' = sign(s)·(|s| + λ(sMax − |s|)), o' keeps each
+  block's mean brightness. **[P]** FOR ANY λ, every |s'| ≤ sMax < 1 (still a contraction).
+- Infinite zoom: zoom and pan decode only the visible region at the needed scale.
+- WHEN a slider moves THE SYSTEM SHALL update the image within one animation frame
+  on the reference GPU (stated with the GPU and browser).
+- Optional: block inspector (source block, iso, s, o) on hover or keyboard focus.
 
 ## 7. `product-ui` (M7)
 
-Goal: the one-page product. §7, `.kiro/steering/product.md`.
+Goal: the one-page product. `.kiro/steering/product.md`.
 
-- Drop/pick → encode → zoom viewer → provenance on hover/focus → confidence
-  toggle → compare toggle → how-it-works drawer.
-- WHEN a pixel has keyboard focus THE SYSTEM SHALL show the same provenance as on hover.
-- THE SYSTEM SHALL respect `prefers-reduced-motion` and use colour-blind-safe palettes.
+- Drop/pick → encode (timing shown) → live viewer (dream slider, zoom, pan) →
+  how-it-works drawer.
+- Sliders and zoom SHALL be fully operable by keyboard.
+- THE SYSTEM SHALL respect `prefers-reduced-motion` and show the CPU-fallback notice.
 - WHEN encoding THE SYSTEM SHALL show progress and remain responsive.
 - Playwright smoke test covers the full flow on a sample image.
 
 ## 8. `deploy` (M7)
 
 Goal: public URL for the submission. Static build; README with run
-instructions, honest limits (§2), and image sources.
+instructions, honest limits (product.md), and image sources.
