@@ -11,14 +11,18 @@ judging criteria; check the official Devpost rules page.
 
 ## The project
 
-**Collage: zoom into any photo and see where every new pixel came from.**
-Fractal image coding revived on WebGPU, with provenance and confidence for
-every invented detail. Learning goal: GPU programming and shaders.
+**Collage: drop in any photo and watch it dream, live, with no AI model.**
+Fractal image coding revived on WebGPU as a real-time "living photo" (dream
+slider, infinite zoom). Pivoted from the provenance checker by
+[decision 0005](decisions/0005-living-photo-pivot.md). Learning goal: GPU
+programming and shaders.
 
 - Design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md) (v2, single focus)
 - Map: [architecture.md](architecture.md)
 - Decisions: [0001](decisions/0001-choose-fractal-webgpu.md) (choose fractal),
-  [0002](decisions/0002-single-focus-transparent-zoom.md) (single focus)
+  [0002](decisions/0002-single-focus-transparent-zoom.md) (single focus, superseded),
+  [0004](decisions/0004-gpu-encoder-precision.md) (GPU precision),
+  [0005](decisions/0005-living-photo-pivot.md) (living-photo pivot)
 
 ## Status
 
@@ -106,17 +110,13 @@ every invented detail. Learning goal: GPU programming and shaders.
 
 ## Next step
 
-1. ~~git + public repo~~, ~~guard hook check~~, ~~`core-codec`~~,
-   ~~`gpu-encoder`~~ done.
-2. **(a)** Author writes `docs/decisions/0003-…` for the confidence study
-   (outstanding; `confidence-study` tasks 9 and 10 remain, task 10 is Kiro's
-   close-out after 0003).
-3. **(b)** Author starts L3 with the `gpu-tutor` agent.
-4. **(c)** Decide the two open GPU findings: the default dispatch cap, and the
-   unresolved rate on flat images.
-5. **(d)** Next spec: `gpu-decoder` (M4), which contains the author-owned `decode.wgsl` (L4).
-6. Also: confirm the `wgsl-validate` hook (see Kiro setup) and check the official
-   Devpost rules. Kiro credits: request submitted, current balance sufficient.
+1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
+2. Spec `gpu-decoder` (M4): Kiro builds everything around `decode.wgsl`, then
+   the author writes its body (L4).
+3. Then `adaptive-blocks` (M5), `effects` (M6), `product-ui` and `deploy` (M7).
+4. Outstanding, lower priority now: author writes decision 0003 (the study no
+   longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
+   dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
 
