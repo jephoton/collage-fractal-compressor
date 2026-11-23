@@ -77,6 +77,25 @@ programming and shaders.
     unchanged at 1e-4 relative + 1e-2 absolute (D6).
   - Weakness: flat, gradient, tiled and near-flat images are 88–100 %
     unresolved (see Known findings).
+- **Spec `gpu-decoder` (M4): tasks 1–6 done; task 7 (author writes the body of
+  `decode.wgsl`, L4) waiting for the author; tasks 8–10 blocked on it.**
+  `pnpm test`: 29 files, 307 tests pass. `pnpm typecheck` clean. `pnpm build` ok.
+  `pnpm shaders:check`: 4 shaders valid (naga 30.0.2). `pnpm test:gpu`: 2/2 pass
+  (~34 s) on AMD RDNA 2, Chrome 157.
+  - `src/core/realdecode.ts`, `synthetic.ts`: real-valued CPU reference; Property 1
+    shows exact equality with the author's `decode()` ([decision 0006](decisions/0006-real-valued-decode-reference.md), Accepted).
+  - `src/gpu/decodelayout.ts` (Properties 6–11), `src/gpu/decoder.ts`
+    (`GpuDecoder`, `decodeGpu`, `probeDecodeShader`, fake-device tests).
+  - `src/gpu/shaders/decode.wgsl`: stub only (bindings 0–5, `decode_step`
+    `@workgroup_size(8,8,1)`, comment block, empty body), plus
+    `decode-contract.test.ts`.
+  - `/selftest`: 13 decode cases. `env.decodeShader = "waiting-for-author"`, 12 GPU
+    decode cases WAITING, `decode-capture` iterate 0 exact, `decode-ref-crosscheck`
+    (`decodeReal` vs `decode()`, CPU) max diff 0. The real device accepted the
+    pipeline and bind groups with the empty stub.
+  - Accepted by the author: decision 0006 defaults, closed-form isometry switch,
+    storage buffers, 8×8 workgroups, exact Property 1. Viewport, infinite zoom and
+    the dream mapping are left to the `effects` spec.
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -105,20 +124,24 @@ programming and shaders.
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
   and L2 (CPU decoder body, now with integer zoom k) done. L3 (read
-  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) is **unblocked**.
+  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) and L4 (write the body of
+  `src/gpu/shaders/decode.wgsl`) are **unblocked**.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
-2. Spec `gpu-decoder` (M4): Kiro builds everything around `decode.wgsl`, then
-   the author writes its body (L4).
+2. Author writes the body of `decode.wgsl` (L4); then `gpu-decoder` tasks 8–10
+   (shader review, live-slider smoke check, close-out).
 3. Then `adaptive-blocks` (M5), `effects` (M6), `product-ui` and `deploy` (M7).
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
    longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
    dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
+
+- **gpu-decoder (open):** the decode GPU path is untested until the body of
+  `decode.wgsl` exists; the 12 GPU decode cases stay WAITING.
 
 - `guard-author-owned` intercepts deletions as well as writes; matcher widened
   accordingly. Removing an author-owned stub needs the `.kiro/allow-author-edits`

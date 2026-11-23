@@ -48,11 +48,12 @@ stride, measure encode time, and explain the results.
 
 ## L4. Write the decode shader (`src/gpu/shaders/decode.wgsl`)
 
-Unblocked when Kiro finishes the host code and self-test for spec `gpu-decoder`.
+Unblocked: Kiro finished the host code and self-test for spec `gpu-decoder`
+(the host uses storage buffers, not textures).
 
 You have done this on the CPU (L2); now the same thing with one invocation per
 output pixel:
-- find this pixel's transform (range-map texture);
+- find this pixel's transform (range-map buffer);
 - map the pixel through the inverse isometry into the domain;
 - average 2×2 from the previous iterate, s·v + o, clamp, store.
 
@@ -74,5 +75,5 @@ Answer without notes: the self-check questions in brief §5.6, plus:
 | L1 | done | s, o derived and checked; E expanded; flat-domain case (s = 0, o = mean b). Revisit: which sums are reusable, and why only Σab changes with the isometry |
 | L2 | done | CPU decoder body written by hand; all decoder tests pass (gradient ~51.6 dB from mid-grey, 12 iters). Two buffers so each sweep reads a frozen previous image; s/o/iso-map precomputed per transform since they're constant across iterations. Extended to integer zoom k: canvas ×k, start enlarged by pixel repeat, origins/sizes/iso-map scaled by k, s/o unchanged. A zoom-2 probe found three bugs before it passed: `prev` sized to the start image, enlarge loop reading and writing swapped, domain size not scaled. Doc comment still to update |
 | L3 | unblocked | Read `src/gpu/shaders/search.wgsl` with the `gpu-tutor` agent. Its comments are linted by `src/gpu/shaders/search-comments.test.ts` (workgroup memory, barriers, reduction, tie-break, why finalists are re-ranked on the host). |
-| L4 | blocked on `gpu-decoder` | |
+| L4 | unblocked | Write the body of `decode_step` in `src/gpu/shaders/decode.wgsl`; read its comment block first. The host provides the bindings 0–5 (params, range map, transforms, s/o, `prev`, `next`), ping-pong between the two image buffers, and pre-fills `next` with the sentinel −1. Check with `pnpm shaders:check`, then `pnpm test:gpu`: decode cases switch from WAITING to real once every pixel is written; an incomplete body keeps them WAITING. Start with `decode-16-z1-identity` (16×16, zoom 1). Answer key for the coordinate maths: `isoSourceCoord` in `src/gpu/decodelayout.ts` and `sourceCoord` in `src/core/isometry.ts`. `gpu-tutor` gives hints. |
 | L5 | not started | |

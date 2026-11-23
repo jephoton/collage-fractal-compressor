@@ -53,6 +53,11 @@ Per spec:
 Spec order: `core-codec` → `confidence-study` → `gpu-encoder` → `gpu-decoder`
 → `provenance-confidence` → `colour-quadtree` → `product-ui` → `deploy`.
 
+**`gpu-decoder`:** task 7 (the body of `src/gpu/shaders/decode.wgsl`, exercise
+L4) is author-owned. Tasks 8–10 (shader review, live-slider smoke check,
+close-out) are blocked until it is done. When running all tasks, skip task 7 and
+list it as "waiting for author".
+
 **After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
 before starting `gpu-encoder`.
 
