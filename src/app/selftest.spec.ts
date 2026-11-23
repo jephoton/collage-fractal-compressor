@@ -21,7 +21,7 @@ test("GPU self-test passes every case", async ({ page }) => {
   console.table(
     cases.map((c) => ({
       name: c.name,
-      ok: c.ok,
+      ok: c.waiting ? "WAITING" : c.ok,
       backend: c.backend,
       worst: c.maxRatio,
       blocks: c.blocks,
@@ -41,6 +41,18 @@ test("GPU self-test passes every case", async ({ page }) => {
 
   const failed = cases.filter((c) => !c.ok);
   expect(failed, failed.map((c) => `${c.name}: ${c.detail}`).join("\n")).toEqual([]);
+
+  // Decode cases (gpu-decoder R9): waiting for the author's decode.wgsl body passes,
+  // but only while the shader really is unimplemented.
+  console.log(`Decode shader: ${env.decodeShader}`);
+  expect(env.decodeShader, "env.decodeShader must be published").toBeDefined();
+  const waiting = cases.filter((c) => c.waiting);
+  if (waiting.length > 0) {
+    console.log(`Waiting for author (decode.wgsl): ${waiting.map((c) => c.name).join(", ")}`);
+  }
+  if (env.decodeShader === "implemented") {
+    expect(waiting.map((c) => c.name), "no case may be waiting once the shader is implemented").toEqual([]);
+  }
 });
 
 // R2.5: forcing a fallback exercises the CPU path on a machine with WebGPU.

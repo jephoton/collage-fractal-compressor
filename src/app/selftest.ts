@@ -18,6 +18,7 @@ import {
   expectedRangeStats,
 } from "../gpu/statscheck";
 import { SELFTEST_CASES, generateImage, type CaseKind } from "./selftest-cases";
+import { runDecodeCases, type DecodeShaderState } from "./selftest-decode";
 
 export interface CaseResult {
   name: string;
@@ -40,12 +41,16 @@ export interface CaseResult {
   cpuMs: number | null;
   /** Backend that produced the encoding; null for cases that are not encodes (stats). */
   backend: "gpu" | "cpu" | null;
+  /** Decode cases: true when reported as waiting for the author's decode.wgsl body; null for other cases. */
+  waiting: boolean | null;
 }
 
 export interface SelftestEnv {
   userAgent: string;
   webgpu: boolean;
   adapter?: string;
+  /** Set once the decode probe has run (not set on the forced-fallback and no-WebGPU paths). */
+  decodeShader?: DecodeShaderState;
   failure?: { code: string; message: string };
   /** Set by ?forceFallback=<code>: the code that was forced. */
   forcedFallback?: string;
@@ -74,7 +79,7 @@ const STATS_CASES: ReadonlyArray<{ name: string; kind: CaseKind; size: number; s
 ];
 
 function fail(name: string, detail: string): CaseResult {
-  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, differingBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null, backend: null };
+  return { name, ok: false, detail, maxRatio: null, blocks: null, absAllowanceBlocks: null, differingBlocks: null, unresolvedBlocks: null, gpuMs: null, hostMs: null, cpuMs: null, backend: null, waiting: null };
 }
 
 async function runStatsCase(
@@ -132,6 +137,7 @@ async function runStatsCase(
     hostMs: null,
     cpuMs: null,
     backend: null,
+    waiting: null,
   };
 }
 
@@ -258,6 +264,7 @@ async function runEncodePlane(
     hostMs: d?.hostMs ?? null,
     cpuMs,
     backend: r.backend,
+    waiting: null,
   };
 }
 async function runEncodeCase(gpu: GpuSuccess | undefined, c: EncodeCase, forceFallback?: FallbackCode): Promise<CaseResult> {
@@ -327,7 +334,7 @@ function render(cases: CaseResult[]): void {
     const tr = document.createElement("tr");
     const cells = [
       c.name,
-      c.ok ? "ok" : "FAIL",
+      c.waiting ? "WAITING" : c.ok ? "ok" : "FAIL",
       c.backend ?? "",
       c.detail,
       c.maxRatio === null ? "" : c.maxRatio.toExponential(2),
@@ -435,10 +442,25 @@ async function main(): Promise<void> {
     render(cases);
   }
 
+  const decodeEl = document.getElementById("decode-status");
+  env.decodeShader = await runDecodeCases(gpu, (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+  if (decodeEl) {
+    decodeEl.textContent =
+      env.decodeShader === "implemented"
+        ? "Decode shader: implemented. Decode cases ran against the CPU reference."
+        : "Decode shader: waiting for author (decode.wgsl body empty). GPU decode cases are WAITING, not run.";
+  }
+
   const backendEl = document.getElementById("backend");
   if (backendEl) backendEl.textContent = `Backend: ${[...new Set(cases.map((c) => c.backend).filter((b) => b))].join(", ")}. Adapter: ${env.adapter ?? "none"}.`;
   const failed = cases.filter((c) => !c.ok).length;
-  if (status) status.textContent = failed === 0 ? `Done. ${cases.length} cases ok.` : `Done. ${failed} of ${cases.length} cases FAILED.`;
+  const waitingCount = cases.filter((c) => c.waiting).length;
+  const tail = waitingCount > 0 ? ` ${waitingCount} waiting for author.` : "";
+  if (status) status.textContent = (failed === 0 ? `Done. ${cases.length} cases ok.` : `Done. ${failed} of ${cases.length} cases FAILED.`) + tail;
   window.__selftest = { status: "done", env, cases };
 }
 
