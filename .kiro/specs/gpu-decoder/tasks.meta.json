@@ -1,0 +1,145 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Real-valued CPU reference and synthetic encodings (`src/core/realdecode.ts`, `src/core/synthetic.ts`)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419333848
+      },
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419381540
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424552092
+      }
+    ],
+    "2. Pure host helpers (`src/gpu/decodelayout.ts`)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419333977
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424589054
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424758714
+      }
+    ],
+    "3. `decode.wgsl` stub: bindings, entry point, comment block, empty body (CREATE ONCE)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334038
+      },
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419382138
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424479254
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424549603
+      }
+    ],
+    "4. Host decoder (`src/gpu/decoder.ts`)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334112
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795424761707
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795425030785
+      }
+    ],
+    "5. `/selftest` decode cases with waiting-for-author detection (`src/app/selftest.ts`, `selftest.html`, `selftest.spec.ts`)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334197
+      },
+      {
+        "executionId": "b1295636-b80e-4ba8-b784-ce3b838d991e",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795425031414
+      },
+      {
+        "executionId": "7f81d840-7404-446c-8f56-f0bf67ec8a72",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795425856885
+      },
+      {
+        "executionId": "7f81d840-7404-446c-8f56-f0bf67ec8a72",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795425988135
+      }
+    ],
+    "6. Unblock learning exercise L4 (docs)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334262
+      },
+      {
+        "executionId": "7f81d840-7404-446c-8f56-f0bf67ec8a72",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795425991069
+      },
+      {
+        "executionId": "7f81d840-7404-446c-8f56-f0bf67ec8a72",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795426275255
+      }
+    ],
+    "7. **[AUTHOR] Write the body of `src/gpu/shaders/decode.wgsl` (learning exercise L4). Waiting for author.**": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334321
+      }
+    ],
+    "8. Shader review": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334370
+      }
+    ],
+    "9. Live-slider smoke check (`/selftest?live=<photo>`, dev only)": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334417
+      }
+    ],
+    "10. Close-out": [
+      {
+        "executionId": "c88872aa-e1a8-4806-805f-3c899c373bcc",
+        "chatSessionId": "sess_d34cc333-031e-4981-89ef-e17724bdd71f",
+        "timestamp": 1795419334463
+      }
+    ]
+  }
+}

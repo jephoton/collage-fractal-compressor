@@ -22,7 +22,7 @@ detection (5), and the docs that unblock L4 (6).
 
 ## Before the author task (agent)
 
-- [~] 1. Real-valued CPU reference and synthetic encodings (`src/core/realdecode.ts`, `src/core/synthetic.ts`)
+- [x] 1. Real-valued CPU reference and synthetic encodings (`src/core/realdecode.ts`, `src/core/synthetic.ts`)
   - `realdecode.ts`: `RealTransform` (`rx, ry, size, dx, dy, iso, s, o`),
     `toRealTransforms(encoding, channel = 0)` via `dequantiseS/O`, `enlarge(start, k)`
     (pixel repeat), `decodeRealFrom(canvas, transforms, k, iterations)` and
@@ -56,7 +56,7 @@ detection (5), and the docs that unblock L4 (6).
     D1); do not weaken the property and do not touch `decoder.ts`.
   - _Requirements: R1.1–R1.8, R2.1–R2.3, R14.1, R14.3_
 
-- [ ] 2. Pure host helpers (`src/gpu/decodelayout.ts`)
+- [x] 2. Pure host helpers (`src/gpu/decodelayout.ts`)
   - `DECODE_WG = 8`, `DECODE_TOL = 1`, `UNWRITTEN = -1`, `canvasSize`,
     `validateTransforms(width, height, transforms)` (domain rectangle inside the
     image, iso 0–7, finite s and o, `|s| ≤ 1`), `buildRangeMap(width, height,
@@ -79,7 +79,7 @@ detection (5), and the docs that unblock L4 (6).
     binding size and zoom 16 does not.
   - _Requirements: R3.1–R3.6, R4.1–R4.3, R5.1–R5.4, R6.1–R6.2, R14.5_
 
-- [ ] 3. `decode.wgsl` stub: bindings, entry point, comment block, empty body (CREATE ONCE)
+- [x] 3. `decode.wgsl` stub: bindings, entry point, comment block, empty body (CREATE ONCE)
   - **This file is frozen the moment it exists** (author-owned; the hook blocks
     later agent edits). Draft the whole file, re-read it against R7.1 and R7.2 and
     design D3, then write it in a single `fs_write`. If something is wrong after
@@ -115,7 +115,7 @@ detection (5), and the docs that unblock L4 (6).
     missing-naga warning does not count) and `pnpm test` passes.
   - _Requirements: R7.1, R7.2, R7.3, R7.4, R7.5, R14.2_
 
-- [ ] 4. Host decoder (`src/gpu/decoder.ts`)
+- [x] 4. Host decoder (`src/gpu/decoder.ts`)
   - `decodeBindGroupLayoutEntries()` (D3 table; explicit `GPUBindGroupLayout`, not
     `layout: "auto"`), shader module from `decode.wgsl?raw`, pipeline with an
     explicit pipeline layout.
@@ -147,7 +147,7 @@ detection (5), and the docs that unblock L4 (6).
   - `pnpm typecheck` and `pnpm build` clean.
   - _Requirements: R3.7, R5.5, R8.1–R8.9, R9.1, R11.1, R12.1, R12.3, R13.1, R14.5_
 
-- [ ] 5. `/selftest` decode cases with waiting-for-author detection (`src/app/selftest.ts`, `selftest.html`, `selftest.spec.ts`)
+- [x] 5. `/selftest` decode cases with waiting-for-author detection (`src/app/selftest.ts`, `selftest.html`, `selftest.spec.ts`)
   - Extend `CaseResult` with `waiting: boolean | null` (null for non-decode cases)
     and `SelftestEnv` with `decodeShader: "implemented" | "waiting-for-author"`.
     Run `probeDecodeShader` once after the existing cases' setup, show the status
@@ -177,7 +177,7 @@ detection (5), and the docs that unblock L4 (6).
     `pnpm typecheck`, `pnpm test`, `pnpm build`.
   - _Requirements: R9.1–R9.6, R10.1–R10.6, R11.2, R11.3, R12.2, R12.3_
 
-- [ ] 6. Unblock learning exercise L4 (docs)
+- [x] 6. Unblock learning exercise L4 (docs)
   - `docs/learning/track.md`: L4 row in the progress table from "blocked on
     `gpu-decoder`" to "unblocked", with a note: where the stub is, which checks run
     (`pnpm shaders:check`, `pnpm test:gpu` decode cases switch from WAITING to real),
@@ -192,7 +192,7 @@ detection (5), and the docs that unblock L4 (6).
 
 ## Author task
 
-- [ ] 7. **[AUTHOR] Write the body of `src/gpu/shaders/decode.wgsl` (learning exercise L4). Waiting for author.**
+- [~] 7. **[AUTHOR] Write the body of `src/gpu/shaders/decode.wgsl` (learning exercise L4). Waiting for author.**
   - Not an agent task: agents never edit this file; skip it and list it as "waiting
     for author" in any summary. The author may use the `gpu-tutor` agent for hints
     and checking (never answers).
@@ -205,7 +205,7 @@ detection (5), and the docs that unblock L4 (6).
 
 ## After the author task (blocked until task 7 is done)
 
-- [ ] 8. Shader review
+- [~] 8. Shader review
   - Invoke the `shader-reviewer` agent (start `pnpm dev` first so it can open
     `/selftest` through the Playwright MCP). It checks `decode.wgsl` and
     `src/gpu/decoder.ts` against `gpu.md` and the brief, runs `pnpm shaders:check`,
@@ -216,7 +216,7 @@ detection (5), and the docs that unblock L4 (6).
     `pnpm shaders:check`, `pnpm test:gpu` until all pass.
   - _Requirements: R10.1, R7.3, R8.3_
 
-- [ ] 9. Live-slider smoke check (`/selftest?live=<photo>`, dev only)
+- [~] 9. Live-slider smoke check (`/selftest?live=<photo>`, dev only)
   - Dev page mode in `src/app/selftest.ts` (not part of `pnpm test:gpu`, like
     `?photos=`): load a test photo as a 512×512 greyscale plane, encode on the GPU
     (`encodeAuto`), build a `GpuDecoder` at zoom 1, and add a native range input
@@ -232,7 +232,7 @@ detection (5), and the docs that unblock L4 (6).
   - Record the numbers (with GPU and browser) in `docs/current-state.md`.
   - _Requirements: R13.1, R13.2, R13.3, R13.4, R11.3_
 
-- [ ] 10. Close-out
+- [~] 10. Close-out
   - Update `docs/current-state.md` (M4 status, GPU decode timings with adapter and
     browser, next step `adaptive-blocks`, known issues, answers to the open
     questions of the design), the Commands section of `docs/architecture.md`
