@@ -117,4 +117,46 @@ struct Transform {
 
 @compute @workgroup_size(8, 8, 1)
 fn decode_step(@builtin(global_invocation_id) gid: vec3<u32>) {
+  if (gid.x >= params.canvasW || gid.y >= params.canvasH) {
+    return;
+  }
+
+  let w = params.canvasW;
+  let i = gid.y * w + gid.x;
+  let t = rangeMap[i];
+  let tr = transforms[t];
+  let p = so[t];
+  let s = p.x;
+  let o = p.y;
+
+  let zoom = params.zoom;
+  let n = tr.size * zoom;
+  let x = gid.x - tr.rx * zoom;
+  let y = gid.y - tr.ry * zoom;
+
+  var sx = x;
+  var sy = y;
+  let m = n - 1u;
+
+  switch (tr.iso) {
+    case 1u: { sx = y; sy = m - x; } // rotate 90 cw
+    case 2u: { sx = m - x; sy = m - y; } // rotate 180
+    case 3u: { sx = m - y; sy = x; } // rotate 270 cw
+    case 4u: { sx = m - x; sy = y; } // flip horizontal (mirror left-right)
+    case 5u: { sx = x; sy = m - y; } // flip vertical (mirror top-bottom)
+    case 6u: { sx = y; sy = x; } // transpose (main diagonal)
+    case 7u: { sx = m - y; sy = m - x; } // anti-transpose (anti-diagonal)
+    default: {  } // identity was initialised
+  }
+
+  let dcol = tr.dx * zoom + 2u * sx;
+  let drow = tr.dy * zoom + 2u * sy;
+  let i0 = drow * w + dcol;
+  let i1 = i0 + 1u;
+  let i2 = i0 + w;
+  let i3 = i0 + 1u + w;
+
+  let v = (prev[i0] + prev[i1] + prev[i2] + prev[i3]) / 4.0;
+
+  next[i] = clamp(s * v + o, 0.0, 255.0);
 }
