@@ -23,6 +23,8 @@ outside the repository) tested what the method can do that others cannot:
 | Rebuild photo A from photo B's blocks (free or locked contrast) | B's texture does not show; at 8×8 blocks any photo can describe any other about equally well. Dropped. |
 | Iterate A's code from B; mix A's and B's rules | Native but looks like speckle and texture noise. Dropped. |
 | Droste self-reference | Plain picture-in-picture works and loops exactly, but needs no fractal code; the fractal-code variant looked worse. The Escher spiral was dropped by the author. |
+| Rule-edit effects (2026-11-25, 256×256 crops, 12 iterations): abstraction, detail negative, kaleidoscope, shimmer | Kept (added to `effects`). Abstraction is the cleanest; negative works at t ≥ 0.75; kaleidoscope is noisy except a flip; shimmer at ±10% is invisible and needs a larger amplitude. |
+| Rule-edit effects: drift (domain pointers along a flow field), glitch (random block sources) | Cut by the author. Drift tears into a mosaic at 4 px; glitch falls apart at 50%. |
 
 Against AI: any single still effect can be imitated by style transfer or
 diffusion, and real-time diffusion exists on high-end GPUs (StreamDiffusion
@@ -77,7 +79,7 @@ on the GPU path, decision 0004).
 | M0–M3 | Codec, study, GPU encoder | done |
 | M4 | GPU decoder (author's `decode.wgsl`), zoom, editable s/o, warm start | GPU vs CPU decode ≤ 1 grey level; a slider re-decodes live |
 | M5 | Adaptive blocks (CPU spec first, then GPU search) + overlapped grids | Quadtree properties pass; overlapped decode visibly removes the grid |
-| M6 | Effects: dream slider, infinite zoom; optional block inspector | Both effects interactive on a 512×512 photo |
+| M6 | Effects: dream slider (both directions), infinite zoom, detail negative, kaleidoscope, shimmer; optional block inspector | Both effects interactive on a 512×512 photo |
 | M7 | Product UI, accessibility, CPU-fallback notice, deploy | Public URL |
 | M8 | Video and Kiro write-up | Submitted before 4 Dec 2026, 2:00 PM PT |
 

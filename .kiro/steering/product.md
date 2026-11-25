@@ -31,7 +31,9 @@ worked.
 1. Drop a photo or pick a sample → GPU encode with visible timing.
 2. Live viewer: **dream slider** (every block's contrast pushed towards the
    contraction limit, re-decoded live) and **infinite zoom** (1× upwards, pan),
-   both updating in real time.
+   both updating in real time. Rule-edit effects next to them: abstraction
+   (the dream slider's other direction), detail negative, kaleidoscope and
+   shimmer (off by default, never automatic under `prefers-reduced-motion`).
 3. "How it works" drawer: decode from a pumpkin with an iteration scrubber.
 4. Optional, only if time allows: a block inspector (where did this block come from).
 
@@ -57,7 +59,7 @@ worked.
 
 Provenance forensics, the confidence heat-map, AI-upscale comparison,
 JPEG/WebP comparisons, cross-image collage, rule morphing, Droste and Escher
-effects, servers. Video and colour are stretch only.
+effects, drift and glitch effects (tested 2026-11-25, cut), servers. Video and colour are stretch only.
 
 ## Full design
 

@@ -103,6 +103,24 @@ Goal: the product features. Decision 0005.
 
 - Dream slider λ ∈ [0, 1]: s' = sign(s)·(|s| + λ(sMax − |s|)), o' keeps each
   block's mean brightness. **[P]** FOR ANY λ, every |s'| ≤ sMax < 1 (still a contraction).
+- Abstraction (the other half of the dream slider, λ ∈ [−1, 0]): s' = s·(1 + λ),
+  o' keeps the block mean (o' = o − λ·s·μ, μ = mean of the block's domain).
+  **[P]** FOR ANY λ, |s'| ≤ |s| and block mean unchanged. At λ = −1 every block is flat.
+  Prototype: smooth, but 8 px block edges show at |λ| ≥ 0.75.
+- Detail negative, t ∈ [0, 1]: s' = s·(1 − 2t), o' = o + 2t·s·μ. **[P]** FOR ANY t,
+  |s'| ≤ |s| and block mean unchanged. Prototype: t = 0.5 is flat; t ≥ 0.75 is the
+  useful range.
+- Kaleidoscope: one fixed extra isometry composed onto every block's iso (choice
+  of the 7 non-identity symmetries, default flip H). **[P]** FOR ANY extra and
+  iso, the composition is one of the 8 isometries, and applying extra⁻¹ restores
+  the original. Prototype: most choices are noisy; a flip keeps the most structure.
+- Shimmer: time-varying per-block s' = s·(1 + a·sin(φ_block + ωt)), clamped to
+  ±sMax, block mean kept. Off by default and never automatic under
+  `prefers-reduced-motion`. Prototype at a = 0.1 changed frames by 0.5 to 2.6
+  grey levels, too small to see: choose a larger amplitude and judge flicker on
+  the GPU.
+- Not built (tested and cut): drift (domain pointers shifted along a flow field;
+  torn into a mosaic at 4 px) and glitch (random block sources; fell apart at 50%).
 - Infinite zoom: zoom and pan decode only the visible region at the needed scale.
 - WHEN a slider moves THE SYSTEM SHALL update the image within one animation frame
   on the reference GPU (stated with the GPU and browser).
