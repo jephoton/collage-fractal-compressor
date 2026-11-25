@@ -121,6 +121,10 @@ Goal: the product features. Decision 0005.
   the GPU.
 - Not built (tested and cut): drift (domain pointers shifted along a flow field;
   torn into a mosaic at 4 px) and glitch (random block sources; fell apart at 50%).
+- KIV (2026-11-26): abstraction and detail negative are reproducible by a per-block
+  filter (decision 0005) and the author found them unremarkable. Build them so the
+  final UI can drop them cheaply; decide in `product-ui`. Only dream may be claimed
+  as fractal-only; rerun the filter checks on the M5 encoder before quoting numbers.
 - Infinite zoom: zoom and pan decode only the visible region at the needed scale.
 - WHEN a slider moves THE SYSTEM SHALL update the image within one animation frame
   on the reference GPU (stated with the GPU and browser).

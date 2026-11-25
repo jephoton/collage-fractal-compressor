@@ -142,11 +142,29 @@ programming and shaders.
 3. Next spec: `adaptive-blocks` (M5). Then `effects` (M6), `product-ui` and `deploy` (M7).
    `effects` now covers dream (both directions), infinite zoom, detail negative,
    kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
+   **KIV (author, 2026-11-26):** re-evaluate whether abstraction and detail negative
+   ship in the final UI. The author found them unremarkable, and the filter test
+   shows both are block filters. They are cheap to disable, so decide in `product-ui`.
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
    longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
    dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
+
+- **Effects vs pixel filters (2026-11-26, throwaway CPU checks, decision 0005):**
+  3 photos (`tetons-snake-river`, `dresden-zwinger`, `hine-scout-troop`), 256×256
+  greyscale centre crops, fixed 8×8 encoding, 12 decode iterations from mid-grey.
+  - Dream λ = 1 cannot be reproduced by a filter: tone curve plus 7×7 kernel gains
+    0.3–0.6 dB over the untouched photo; a per-block a·P + b fit gains 0.7–1.7 dB
+    (8×8) and under 3 dB (4×4). This is the only "only fractal code does this" claim.
+  - Abstraction λ = −0.75 is a block filter: aligned 8×8 fit 36–48 dB (22.6–33.6 dB
+    on a grid shifted by 4, which only shows it is tied to the grid).
+  - Detail negative t = 0.85: mostly a block filter (aligned 8×8 23.8–36.1 dB).
+  - Kaleidoscope flip H: partly reproducible on smooth photos (aligned 8×8
+    19.4–32.4 dB; 7×7 kernel 17.3–30.9 dB).
+  - **Caveats:** small sample (one crop per photo, greyscale centre crops only).
+    Adaptive blocks (M5) change the grid, so rerun both checks on the M5 encoder
+    before the numbers go into the README or video.
 
 - **gpu-decoder, known issues at close-out:**
   - `decode.wgsl` (author, optional): add a comment stating the precondition that
