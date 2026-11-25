@@ -78,7 +78,7 @@ programming and shaders.
   - Weakness: flat, gradient, tiled and near-flat images are 88–100 %
     unresolved (see Known findings).
 - **Spec `gpu-decoder` (M4): COMPLETE (tasks 1–10; task 7 written by the author).**
-  `pnpm test`, `pnpm typecheck` clean at close-out (counts in the task 10 report).
+  `pnpm test`: 29 files, 288 pass, 20 skipped. `pnpm typecheck` clean.
   `pnpm shaders:check`: 4 shaders valid (naga 30.0.2). `pnpm test:gpu`: 2/2 pass
   (~34 s) on AMD RDNA 2, Chrome 157, Windows 11; the first Playwright test runs
   the 42 encoder cases plus 13 decode cases. Decode timings (live-slider smoke
