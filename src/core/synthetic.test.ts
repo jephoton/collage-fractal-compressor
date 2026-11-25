@@ -52,3 +52,14 @@ describe("syntheticEncoding", () => {
     }
   });
 });
+
+describe("selftest decode inputs", () => {
+  // Shader review (gpu-decoder task 8): a wrong isometry arm in decode.wgsl must not
+  // pass unnoticed, so the 64x64 mixed encoding used by /selftest (seed 3201) must
+  // contain every isometry 0..7.
+  it("the seed-3201 64x64 mixed encoding uses all 8 isometries", () => {
+    const enc = syntheticEncoding(64, 64, 3201, { forceMixed: true });
+    const isos = new Set(enc.transforms[0]!.map((t) => t.iso));
+    expect([...isos].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+});
