@@ -77,22 +77,17 @@ programming and shaders.
     unchanged at 1e-4 relative + 1e-2 absolute (D6).
   - Weakness: flat, gradient, tiled and near-flat images are 88–100 %
     unresolved (see Known findings).
-- **Spec `gpu-decoder` (M4): tasks 1–6 done; task 7 (author writes the body of
-  `decode.wgsl`, L4) waiting for the author; tasks 8–10 blocked on it.**
-  `pnpm test`: 29 files, 307 tests pass. `pnpm typecheck` clean. `pnpm build` ok.
+- **Spec `gpu-decoder` (M4): tasks 1–8 done (7 by the author); 9–10 remain.**
+  `pnpm test`: 29 files, 288 pass, 20 skipped (as before the review). `pnpm typecheck` clean. `pnpm build` ok.
   `pnpm shaders:check`: 4 shaders valid (naga 30.0.2). `pnpm test:gpu`: 2/2 pass
   (~34 s) on AMD RDNA 2, Chrome 157.
   - `src/core/realdecode.ts`, `synthetic.ts`: real-valued CPU reference; Property 1
     shows exact equality with the author's `decode()` ([decision 0006](decisions/0006-real-valued-decode-reference.md), Accepted).
   - `src/gpu/decodelayout.ts` (Properties 6–11), `src/gpu/decoder.ts`
     (`GpuDecoder`, `decodeGpu`, `probeDecodeShader`, fake-device tests).
-  - `src/gpu/shaders/decode.wgsl`: stub only (bindings 0–5, `decode_step`
-    `@workgroup_size(8,8,1)`, comment block, empty body), plus
-    `decode-contract.test.ts`.
-  - `/selftest`: 13 decode cases. `env.decodeShader = "waiting-for-author"`, 12 GPU
-    decode cases WAITING, `decode-capture` iterate 0 exact, `decode-ref-crosscheck`
-    (`decodeReal` vs `decode()`, CPU) max diff 0. The real device accepted the
-    pipeline and bind groups with the empty stub.
+  - `src/gpu/shaders/decode.wgsl`: body written by the author (commit 2dc4eef),
+    plus `decode-contract.test.ts`.
+  - `/selftest`: 13 decode cases, `env.decodeShader = "implemented"`, all pass.
   - Accepted by the author: decision 0006 defaults, closed-form isometry switch,
     storage buffers, 8×8 workgroups, exact Property 1. Viewport, infinite zoom and
     the dream mapping are left to the `effects` spec.
@@ -131,17 +126,33 @@ programming and shaders.
 ## Next step
 
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
-2. Author writes the body of `decode.wgsl` (L4); then `gpu-decoder` tasks 8–10
-   (shader review, live-slider smoke check, close-out).
+2. `gpu-decoder` task 8 (shader review) done; next tasks 9–10 (live-slider smoke
+   check, close-out).
 3. Then `adaptive-blocks` (M5), `effects` (M6), `product-ui` and `deploy` (M7).
+   `effects` now covers dream (both directions), infinite zoom, detail negative,
+   kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
    longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
    dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
 
-- **gpu-decoder (open):** the decode GPU path is untested until the body of
-  `decode.wgsl` exists; the 12 GPU decode cases stay WAITING.
+- **gpu-decoder task 8 (shader review done):** `shader-reviewer` found no high
+  findings. All 13 decode cases are real and pass (max GPU-vs-CPU difference
+  3.4e-5 grey levels, tolerance 1). Findings:
+  - Medium, `decode.wgsl` (for the author, report only): the domain reads from
+    `prev` and the `x = gid.x - rx*zoom` arithmetic have no bounds guard. They
+    are safe only because the host validates every transform (`validateTransforms`
+    checks domain and range rectangles; tested) and `buildRangeMap` guarantees
+    the tiling. Optional: add a comment in the shader stating that precondition.
+  - Medium, test coverage (agent-owned, fixed): nothing showed that `/selftest`
+    exercises all 8 isometries, so a wrong `case` arm could pass. Added a test in
+    `synthetic.test.ts` that the seed-3201 64×64 mixed encoding (used by the
+    mixed decode cases) contains iso 0 to 7.
+  - Low, `decoder.ts` (not fixed): `allocate` sets `sAbsMax` before success is known;
+    `readback`/`capture` copy the mapped range twice; `step(0)` submits an empty
+    command buffer.
+  - Not checked: other GPUs and browsers, pure kernel time.
 
 - `guard-author-owned` intercepts deletions as well as writes; matcher widened
   accordingly. Removing an author-owned stub needs the `.kiro/allow-author-edits`
