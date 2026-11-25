@@ -77,10 +77,13 @@ programming and shaders.
     unchanged at 1e-4 relative + 1e-2 absolute (D6).
   - Weakness: flat, gradient, tiled and near-flat images are 88–100 %
     unresolved (see Known findings).
-- **Spec `gpu-decoder` (M4): tasks 1–8 done (7 by the author); 9–10 remain.**
-  `pnpm test`: 29 files, 288 pass, 20 skipped (as before the review). `pnpm typecheck` clean. `pnpm build` ok.
+- **Spec `gpu-decoder` (M4): COMPLETE (tasks 1–10; task 7 written by the author).**
+  `pnpm test`, `pnpm typecheck` clean at close-out (counts in the task 10 report).
   `pnpm shaders:check`: 4 shaders valid (naga 30.0.2). `pnpm test:gpu`: 2/2 pass
-  (~34 s) on AMD RDNA 2, Chrome 157.
+  (~34 s) on AMD RDNA 2, Chrome 157, Windows 11; the first Playwright test runs
+  the 42 encoder cases plus 13 decode cases. Decode timings (live-slider smoke
+  check, 512×512, m = 8): `step(8)` median 6.2 to 6.6 ms, input-to-draw median
+  15.0 to 15.5 ms (~65 updates/s); details under Known findings.
   - `src/core/realdecode.ts`, `synthetic.ts`: real-valued CPU reference; Property 1
     shows exact equality with the author's `decode()` ([decision 0006](decisions/0006-real-valued-decode-reference.md), Accepted).
   - `src/gpu/decodelayout.ts` (Properties 6–11), `src/gpu/decoder.ts`
@@ -91,6 +94,13 @@ programming and shaders.
   - Accepted by the author: decision 0006 defaults, closed-form isometry switch,
     storage buffers, 8×8 workgroups, exact Property 1. Viewport, infinite zoom and
     the dream mapping are left to the `effects` spec.
+  - Answers to the design's open questions: (1) `realdecode.ts` accepted as the
+    second reference (0006, Accepted); (2) closed-form isometry `switch` in the
+    shader; (3) storage buffers and 8×8 workgroups kept; (4) Property 1 stays
+    exact (max difference 0); (5) zoom is capped by memory (about 8× for 512×512
+    on default limits), viewport decode left to `effects`; (6) dream mapping built
+    in `effects` (the dev page uses a throwaway); (7) `structure.md` unchanged,
+    new files listed in `architecture.md`.
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -118,17 +128,18 @@ programming and shaders.
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
-  and L2 (CPU decoder body, now with integer zoom k) done. L3 (read
-  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) and L4 (write the body of
-  `src/gpu/shaders/decode.wgsl`) are **unblocked**.
+  and L2 (CPU decoder body, now with integer zoom k) done. L4: the author wrote
+  the `decode.wgsl` body (commit 2dc4eef) and all 13 decode cases pass, but the
+  L4 row in `track.md` still reads "unblocked" (the author updates it). L3 (read
+  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) is still open; L5 not started.
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
-2. `gpu-decoder` tasks 8 (shader review) and 9 (live-slider smoke check) done;
-   next task 10 (close-out).
-3. Then `adaptive-blocks` (M5), `effects` (M6), `product-ui` and `deploy` (M7).
+2. ~~`gpu-decoder` (M4)~~ done. **Author:** mark L4 done in
+   `docs/learning/track.md` (L3 is still open, L5 not started).
+3. Next spec: `adaptive-blocks` (M5). Then `effects` (M6), `product-ui` and `deploy` (M7).
    `effects` now covers dream (both directions), infinite zoom, detail negative,
    kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
@@ -136,6 +147,20 @@ programming and shaders.
    dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
+
+- **gpu-decoder, known issues at close-out:**
+  - `decode.wgsl` (author, optional): add a comment stating the precondition that
+    the host validates transforms and tiling, since the shader has no bounds guard
+    on `prev` reads.
+  - `decoder.ts` low items not fixed: `allocate` sets `sAbsMax` before success is
+    known; `readback`/`capture` copy the mapped range twice; `step(0)` submits an
+    empty command buffer.
+  - Zoom is limited by memory: 512×512 at 8× fits default limits, 16× does not.
+    Viewport decode for infinite zoom is left to `effects`.
+  - Timings are one adapter, one textured photo, greyscale, zoom 1. Flat or
+    repeating images, colour, higher zoom and other GPUs were not measured.
+  - The dev page `/selftest?live=<photo>` uses a throwaway dream mapping; it is not
+    in `pnpm test:gpu`.
 
 - **gpu-decoder task 9 (live-slider smoke check, 2026-11-26):** dev page
   `/selftest?live=<photo>` (`src/app/selftest-live.ts`, not in `pnpm test:gpu`).

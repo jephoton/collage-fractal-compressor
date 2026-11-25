@@ -13,13 +13,19 @@ Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
 src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check)
             image, isometry, fit, encoder, decoder, quadtree, provenance,
             confidence, metrics
+            realdecode (real-valued per-pixel decode reference, equal to
+            decoder on dequantised codes; decision 0006), synthetic (seeded
+            mixed-block-size encodings for tests)
 src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
             device (adapter, limits, errors), layout (domain grid, dispatch
             plan), buffers (limits, packing), candidate (order, top-4 merge),
             fitmirror (f32/f64 fit mirror, ε bound), refit (host exact refit,
             completeness check), oracle (GPU vs CPU check), auto (GPU with CPU
-            fallback), encoder (passes and readback), shaders/ (downsample,
-            stats, search; decode.wgsl comes with gpu-decoder)
+            fallback), encoder (passes and readback), decodelayout (range
+            map, packing, isometry coordinates, limits, capture plan),
+            decoder (GpuDecoder: ping-pong, warm start, capture; decodeGpu;
+            probeDecodeShader), shaders/ (downsample, stats, search,
+            decode; decode.wgsl body is author-owned)
 src/app/    the product UI and the /selftest page
 studies/    the confidence study (scripts, CSV results)
 test-images/  licence-checked images + SOURCES.md
@@ -81,6 +87,9 @@ Verified:
   prints a Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning for `src/gpu/encoder.ts`,
   imported both statically and dynamically; harmless)
 - `pnpm shaders:check`: naga 30.0.2 validates `downsample.wgsl`, `stats.wgsl`,
-  `search.wgsl`
-- `pnpm test:gpu`: Playwright, headed Chrome with WebGPU, runs the 42 `/selftest`
-  cases and the forced-fallback test (~1 min)
+  `search.wgsl`, `decode.wgsl`
+- `pnpm test:gpu`: Playwright, headed Chrome with WebGPU, runs the 42 encoder
+  `/selftest` cases, the 13 decode cases (GPU vs `decodeReal`, tolerance 1 grey
+  level) and the forced-fallback test (~1 min)
+- Dev only: `/selftest?live=<photo>` (live dream-slider timing check, not in
+  `pnpm test:gpu`), run with `pnpm dev`
