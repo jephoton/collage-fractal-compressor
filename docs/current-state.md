@@ -126,8 +126,8 @@ programming and shaders.
 ## Next step
 
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
-2. `gpu-decoder` task 8 (shader review) done; next tasks 9–10 (live-slider smoke
-   check, close-out).
+2. `gpu-decoder` tasks 8 (shader review) and 9 (live-slider smoke check) done;
+   next task 10 (close-out).
 3. Then `adaptive-blocks` (M5), `effects` (M6), `product-ui` and `deploy` (M7).
    `effects` now covers dream (both directions), infinite zoom, detail negative,
    kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
@@ -136,6 +136,31 @@ programming and shaders.
    dispatch cap (decision 0004); check the official Devpost rules.
 
 ## Known findings
+
+- **gpu-decoder task 9 (live-slider smoke check, 2026-11-26):** dev page
+  `/selftest?live=<photo>` (`src/app/selftest-live.ts`, not in `pnpm test:gpu`).
+  Setup: AMD RDNA 2 (adapter `amd / rdna-2`), Chrome 157 on Windows 11, headed;
+  `dresden-zwinger` (512×512 greyscale centre crop of a Photochrom print, textured
+  architecture), zoom 1, canvas 512×512, m = 8 warm-start iterations per update,
+  sweep λ 0 → 1 → 0 in 100 updates, start from a converged λ = 0 image. Three
+  sweeps gave the same picture; ranges across them (ms):
+
+  | measure | median | worst |
+  |---|---|---|
+  | `step(8)` (submit to `onSubmittedWorkDone`) | 6.2 to 6.6 | 10.9 to 17.6 |
+  | readback + draw (`putImageData`) | 7.7 to 8.1 | 11.1 to 20.4 |
+  | input-to-draw (`updateSO` + step + readback + draw) | 15.0 to 15.5 | 21.4 to 29.2 |
+
+  Median input-to-draw ≈ 15 ms ≈ 65 updates/s, so the 30 updates/s hypothesis
+  (R13.3) **holds** on this GPU, browser and image (and `step` alone is ≈ 6.5 ms).
+  Warm vs cold: after the sweep, the warm image at λ = 1 (peak) differs from a cold
+  decode of λ = 1 (mid-grey start, 200 rounds) by at most **0.096** grey levels, and
+  at the end (λ = 0) by **0.00015**; a finding, not a gate. The dream mapping is a
+  throwaway (o′ keeps each block's mean using the photo's domain mean) and is
+  replaced by `effects`. One adapter, one image: do not generalise; flat or
+  repeating images were not measured. Readback of the full image per update is in
+  the totals; a real viewer can draw straight from the GPU buffer. Encode of this
+  photo on the GPU: 1.17 s.
 
 - **gpu-decoder task 8 (shader review done):** `shader-reviewer` found no high
   findings. All 13 decode cases are real and pass (max GPU-vs-CPU difference
