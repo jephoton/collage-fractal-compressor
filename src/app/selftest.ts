@@ -423,6 +423,13 @@ async function main(): Promise<void> {
 
   window.__selftest = { status: "running", env, cases };
   const query = new URLSearchParams(location.search);
+  if (query.has("live")) {
+    // Dev only: live-slider smoke check (task 9). Not part of `pnpm test:gpu`.
+    const { runLive } = await import("./selftest-live");
+    await runLive(gpu, query.get("live") ?? "", (n, size) => loadPhotoPlane(n, size, "crop"));
+    window.__selftest = { status: "done", env, cases };
+    return;
+  }
   if (query.has("photos")) {
     if (status) status.textContent = "Running real-photo measurement…";
     cases.push(...(await runPhotoCases(gpu, query)));
