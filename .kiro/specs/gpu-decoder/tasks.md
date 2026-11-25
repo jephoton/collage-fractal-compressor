@@ -192,7 +192,7 @@ detection (5), and the docs that unblock L4 (6).
 
 ## Author task
 
-- [~] 7. **[AUTHOR] Write the body of `src/gpu/shaders/decode.wgsl` (learning exercise L4). Waiting for author.**
+- [x] 7. **[AUTHOR] Write the body of `src/gpu/shaders/decode.wgsl` (learning exercise L4). Waiting for author.**
   - Not an agent task: agents never edit this file; skip it and list it as "waiting
     for author" in any summary. The author may use the `gpu-tutor` agent for hints
     and checking (never answers).
@@ -205,7 +205,7 @@ detection (5), and the docs that unblock L4 (6).
 
 ## After the author task (blocked until task 7 is done)
 
-- [~] 8. Shader review
+- [x] 8. Shader review
   - Invoke the `shader-reviewer` agent (start `pnpm dev` first so it can open
     `/selftest` through the Playwright MCP). It checks `decode.wgsl` and
     `src/gpu/decoder.ts` against `gpu.md` and the brief, runs `pnpm shaders:check`,
@@ -216,7 +216,7 @@ detection (5), and the docs that unblock L4 (6).
     `pnpm shaders:check`, `pnpm test:gpu` until all pass.
   - _Requirements: R10.1, R7.3, R8.3_
 
-- [~] 9. Live-slider smoke check (`/selftest?live=<photo>`, dev only)
+- [x] 9. Live-slider smoke check (`/selftest?live=<photo>`, dev only)
   - Dev page mode in `src/app/selftest.ts` (not part of `pnpm test:gpu`, like
     `?photos=`): load a test photo as a 512×512 greyscale plane, encode on the GPU
     (`encodeAuto`), build a `GpuDecoder` at zoom 1, and add a native range input
@@ -232,7 +232,7 @@ detection (5), and the docs that unblock L4 (6).
   - Record the numbers (with GPU and browser) in `docs/current-state.md`.
   - _Requirements: R13.1, R13.2, R13.3, R13.4, R11.3_
 
-- [~] 10. Close-out
+- [x] 10. Close-out
   - Update `docs/current-state.md` (M4 status, GPU decode timings with adapter and
     browser, next step `adaptive-blocks`, known issues, answers to the open
     questions of the design), the Commands section of `docs/architecture.md`
