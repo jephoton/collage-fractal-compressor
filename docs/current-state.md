@@ -139,7 +139,7 @@ programming and shaders.
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
 2. ~~`gpu-decoder` (M4)~~ done. **Author:** mark L4 done in
    `docs/learning/track.md` (L3 is still open, L5 not started).
-3. Next spec: `adaptive-blocks` (M5). Then `effects` (M6), `product-ui` and `deploy` (M7).
+3. Next spec: `adaptive-blocks` (M5). Then `effects` (M6), `colour` (M6b, [decision 0007](decisions/0007-colour-milestone.md)), `product-ui` and `deploy` (M7).
    `effects` now covers dream (both directions), infinite zoom, detail negative,
    kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
    **KIV (author, 2026-11-26):** re-evaluate whether abstraction and detail negative

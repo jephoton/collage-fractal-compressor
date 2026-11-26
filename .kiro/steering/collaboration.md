@@ -29,8 +29,8 @@ picks a winner. The author must be able to explain `search.wgsl` in the video.
 
 Follow the brief's milestones. Specs, in order (seeds in
 `docs/kiro/spec-seeds.md`): `core-codec` → `confidence-study` → `gpu-encoder`
-→ `gpu-decoder` → `adaptive-blocks` → `effects` → `product-ui` → `deploy`
-(revised by decision 0005). Each spec's design should cite brief sections instead of restating them.
+→ `gpu-decoder` → `adaptive-blocks` → `effects` → `colour` → `product-ui` → `deploy`
+(revised by decisions 0005 and 0007). Each spec's design should cite brief sections instead of restating them.
 
 ## Keeping docs current
 

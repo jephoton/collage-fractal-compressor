@@ -59,7 +59,7 @@ worked.
 
 Provenance forensics, the confidence heat-map, AI-upscale comparison,
 JPEG/WebP comparisons, cross-image collage, rule morphing, Droste and Escher
-effects, drift and glitch effects (tested 2026-11-25, cut), servers. Video and colour are stretch only.
+effects, drift and glitch effects (tested 2026-11-25, cut), servers. Video is stretch only. Colour is milestone M6b ([decision 0007](../../docs/decisions/0007-colour-milestone.md)).
 
 ## Full design
 

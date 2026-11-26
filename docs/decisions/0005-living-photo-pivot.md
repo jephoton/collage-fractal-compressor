@@ -84,7 +84,7 @@ on the GPU path, decision 0004).
 | M7 | Product UI, accessibility, CPU-fallback notice, deploy | Public URL |
 | M8 | Video and Kiro write-up | Submitted before 4 Dec 2026, 2:00 PM PT |
 
-**Cut line:** M0–M6 in greyscale with a plain UI. Colour moves to stretch.
+**Cut line:** M0–M6 in greyscale with a plain UI. Colour moves to stretch (revised by [0007](0007-colour-milestone.md): colour is milestone M6b, between M6 and M7).
 
 ## Follow-up changes once accepted
 
