@@ -17,6 +17,10 @@
     "test:watch": "vitest",
     "shaders:check": "node scripts/hooks/check-wgsl.mjs",
     "study": "tsx studies/run.ts",
+    "study:adaptive": "tsx studies/adaptive-run.ts",
+    "study:colour": "tsx studies/colour-run.ts",
+    "study:filters": "tsx studies/filtercheck.ts",
+    "study:ladder": "tsx studies/ladder-run.ts",
     "test:gpu": "playwright test",
     "typecheck": "tsc --noEmit"
   },

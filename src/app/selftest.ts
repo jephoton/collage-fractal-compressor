@@ -17,8 +17,12 @@ import {
   expectedDomainStats,
   expectedRangeStats,
 } from "../gpu/statscheck";
-import { SELFTEST_CASES, generateImage, type CaseKind } from "./selftest-cases";
+import { QUADTREE_CASES, SELFTEST_CASES, generateImage, type CaseKind } from "./selftest-cases";
 import { runDecodeCases, type DecodeShaderState } from "./selftest-decode";
+import { loadColourPlanes, runColourCases } from "./selftest-colour";
+import { runLadderCases, type LadderShaderState } from "./selftest-ladder";
+import { runOverlapCases } from "./selftest-overlap";
+import { runQuadtreeCase, runQuadtreeCases } from "./selftest-quadtree";
 
 export interface CaseResult {
   name: string;
@@ -51,6 +55,8 @@ export interface SelftestEnv {
   adapter?: string;
   /** Set once the decode probe has run (not set on the forced-fallback and no-WebGPU paths). */
   decodeShader?: DecodeShaderState;
+  /** Set once the ladder probe has run: "waiting" until ladder.wgsl writes output (effects task 10). */
+  ladderShader?: LadderShaderState;
   failure?: { code: string; message: string };
   /** Set by ?forceFallback=<code>: the code that was forced. */
   forcedFallback?: string;
@@ -60,6 +66,8 @@ export interface SelftestState {
   status: "running" | "done";
   env: SelftestEnv;
   cases: CaseResult[];
+  /** Set by ?bench=<photo> (dev only, adaptive-blocks task 12). */
+  bench?: import("./selftest-bench").BenchReport;
 }
 
 declare global {
@@ -372,6 +380,12 @@ async function runForcedFallback(code: FallbackCode, userAgent: string): Promise
     cases.push(await runEncodeCase(undefined, c, code));
     render(cases);
   }
+  // R13.4: the adaptive option falls back to the CPU quadtree too (synthetic cases only, no photo fetch).
+  for (const c of QUADTREE_CASES.filter((q) => "kind" in q.source && q.size === 32 && q.variant === "default").slice(0, 1)) {
+    if (status) status.textContent = `Running ${c.name} (forced fallback ${code})…`;
+    cases.push(await runQuadtreeCase(undefined, c, (n, s) => loadPhotoPlane(n, s, "crop"), code));
+    render(cases);
+  }
   const backends = [...new Set(cases.map((c) => c.backend))].join(", ");
   const failed = cases.filter((c) => !c.ok).length;
   const msg = `Forced fallback [${code}]: backend ${backends}. ` + (failed === 0 ? `${cases.length} cases ok.` : `${failed} of ${cases.length} cases FAILED.`);
@@ -423,11 +437,29 @@ async function main(): Promise<void> {
 
   window.__selftest = { status: "running", env, cases };
   const query = new URLSearchParams(location.search);
+  if (query.has("live") && query.get("colour") === "1") {
+    // Dev only: colour timing check (colour spec task 13.2). Not part of `pnpm test:gpu`.
+    const { runLiveColour } = await import("./selftest-live-colour");
+    await runLiveColour(gpu, query.get("live") ?? "", loadColourPlanes);
+    window.__selftest = { status: "done", env, cases };
+    return;
+  }
   if (query.has("live")) {
     // Dev only: live-slider smoke check (task 9). Not part of `pnpm test:gpu`.
     const { runLive } = await import("./selftest-live");
     await runLive(gpu, query.get("live") ?? "", (n, size) => loadPhotoPlane(n, size, "crop"));
     window.__selftest = { status: "done", env, cases };
+    return;
+  }
+  if (query.has("bench")) {
+    // Dev only: adaptive-blocks measurements (task 12). Not part of `pnpm test:gpu`.
+    const { runBench } = await import("./selftest-bench");
+    try {
+      await runBench(gpu, query, (n, size) => loadPhotoPlane(n, size, "crop"));
+    } catch {
+      /* reported on the page and in window.__bench */
+    }
+    window.__selftest = { ...window.__selftest!, status: "done" };
     return;
   }
   if (query.has("photos")) {
@@ -449,8 +481,30 @@ async function main(): Promise<void> {
     render(cases);
   }
 
+  await runQuadtreeCases(gpu, (name, size) => loadPhotoPlane(name, size, "crop"), (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+
   const decodeEl = document.getElementById("decode-status");
   env.decodeShader = await runDecodeCases(gpu, (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+  await runOverlapCases(gpu, (name, size) => loadPhotoPlane(name, size, "crop"), env.decodeShader, (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+  env.ladderShader = await runLadderCases(gpu, (name, size) => loadPhotoPlane(name, size, "crop"), env.decodeShader, (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+  await runColourCases(gpu, loadColourPlanes, env.decodeShader, (c, name) => {
+    const status = document.getElementById("status");
     if (status) status.textContent = `Running ${name}…`;
     cases.push(c);
     render(cases);

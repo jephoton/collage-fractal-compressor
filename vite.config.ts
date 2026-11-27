@@ -5,11 +5,11 @@ import type { Plugin } from "vite";
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 const appRoot = fileURLToPath(new URL("./src/app", import.meta.url));
 
-// Serve /selftest as selftest.html in dev and preview (design D10).
+// Serve /selftest and /explainer as their .html pages in dev and preview (design D10).
 function selftestRewrite(): Plugin {
   const rewrite = (req: { url?: string | undefined }) => {
-    if (req.url !== undefined && /^\/selftest(\?|$)/.test(req.url)) {
-      req.url = req.url.replace(/^\/selftest/, "/selftest.html");
+    if (req.url !== undefined && /^\/(selftest|explainer|viewer)(\?|$)/.test(req.url)) {
+      req.url = req.url.replace(/^\/(selftest|explainer|viewer)/, "/$1.html");
     }
   };
   return {
@@ -46,6 +46,8 @@ export default defineConfig({
       input: {
         index: `${appRoot}/index.html`,
         selftest: `${appRoot}/selftest.html`,
+        explainer: `${appRoot}/explainer.html`,
+        viewer: `${appRoot}/viewer.html`,
       },
     },
   },
@@ -56,5 +58,9 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "studies/**/*.test.ts"],
     // src/core is pure and deterministic; run it in Node, no browser needed.
     root: ".",
+    // Several property tests take 3 to 7 s alone (gpu/layout Property 2, studies/filters
+    // tone-curve fit) and exceeded the 5 s default when the 50+ files run in parallel. That is
+    // a likely cause of the intermittent full-suite failure logged since adaptive-blocks.
+    testTimeout: 30_000,
   },
 });
