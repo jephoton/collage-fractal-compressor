@@ -1,7 +1,7 @@
 # 0009: Zoom beyond memory is a scale ladder
 
-**Status:** Proposed. The author accepts or amends it, and records the by-eye
-outcomes of Q3 and Q4 (see below), which this run could not judge.
+**Status:** Accepted (author, 2026-11-27). The by-eye outcomes of Q3 and Q4 (see below) are
+still to be recorded by the author.
 
 ## Context
 

@@ -1,8 +1,8 @@
 # 0008: Adaptive block parameters (threshold, strides, overlap, GPU shape)
 
-**Status:** Proposed. The GPU measurements of task 12 are recorded below and
-support the choices (threshold 4, level-4 stride 4); no number was amended at the
-spec `adaptive-blocks` close-out. The author accepts or amends it.
+**Status:** Accepted (author, 2026-11-27). The GPU measurements of task 12 are recorded below
+and support the choices (threshold 4, level-4 stride 4); no number was amended at the spec
+`adaptive-blocks` close-out.
 
 ## Context
 

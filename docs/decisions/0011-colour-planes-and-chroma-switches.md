@@ -1,7 +1,7 @@
 # 0011: Colour as three planes, a chroma ladder shift, and chroma switches
 
-**Status:** Proposed (2026-11-26). The author accepts or amends it, in particular the chroma
-switch defaults, which rest on two photos looked at by the agent, not by the author.
+**Status:** Accepted (author, 2026-11-27), including the chroma switch defaults (kaleidoscope
+on chroma, the other effects off). The defaults rest on two photos looked at by the agent.
 
 ## Context
 

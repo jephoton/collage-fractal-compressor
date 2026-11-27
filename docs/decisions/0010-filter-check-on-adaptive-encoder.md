@@ -1,6 +1,7 @@
 # 0010: Filter check on the adaptive (quadtree) encoder
 
-**Status:** Proposed. The author accepts or amends the shipping advice for `product-ui`.
+**Status:** Accepted (author, 2026-11-27). Its shipping advice was applied in
+[0012](0012-product-effects-and-animation.md) (abstraction cut).
 
 ## Context
 
