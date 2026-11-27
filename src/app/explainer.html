@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Collage: how it works, end to end</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        /* Design tokens, read by explainer.ts for the canvas too. Okabe-Ito
+           colours (colour-blind safe); every highlight also has a text label. */
+        --bg: #0f1117;
+        --panel: #1a1d27;
+        --line: #2c3140;
+        --text: #ece9e4;
+        --muted: #a3abb6;
+        --range: #e69f00;
+        --domain: #56b4e9;
+        --best: #009e73;
+        --focus: #f0e442;
+        --radius: 8px;
+        --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+      main { max-width: 1000px; margin: 0 auto; padding: 16px 20px 32px; }
+      h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 12px; }
+      .stage { position: relative; width: 960px; max-width: 100%; aspect-ratio: 16 / 9; }
+      canvas { display: block; width: 100%; height: 100%; border-radius: var(--radius); background: var(--panel); }
+      .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+      .caption { min-height: 4.6em; margin: 12px 0; font-size: 1.02rem; line-height: 1.45; max-width: 960px; }
+      .caption strong { color: var(--text); }
+      .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      button {
+        font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 6px 12px; cursor: pointer;
+      }
+      button:hover { border-color: var(--muted); }
+      button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+      button[aria-current="step"] { border-color: var(--range); }
+      .progress { flex: 1 1 200px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+      .progress > div { height: 100%; width: 0; background: var(--range); }
+      ol.scenes { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+      ol.scenes button { font-size: 0.85rem; padding: 4px 8px; }
+      .hint { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+      /* ?record=1: canvas plus caption strip only, sized for a 960x640 video. */
+      body.record main { padding: 0; max-width: none; }
+      body.record h1, body.record .controls, body.record ol.scenes, body.record .hint { display: none; }
+      body.record .stage { width: 960px; }
+      body.record canvas { border-radius: 0; }
+      body.record .caption { margin: 0; padding: 10px 24px; height: 100px; min-height: 0; font-size: 17px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Collage: the whole pipeline, animated</h1>
+      <div class="stage">
+        <canvas id="stage" width="960" height="540" role="img" aria-label="Animation loading"></canvas>
+        <div class="loading" id="loading">Running the real encoder on a study photo…</div>
+      </div>
+      <p class="caption" id="caption" aria-live="polite"></p>
+      <div class="controls">
+        <button id="prev" type="button" aria-label="Previous scene">◀ Prev</button>
+        <button id="play" type="button">Pause</button>
+        <button id="next" type="button" aria-label="Next scene">Next ▶</button>
+        <button id="restart" type="button">Restart</button>
+        <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      </div>
+      <ol class="scenes" id="scenes" aria-label="Scenes"></ol>
+      <p class="hint">Space: play or pause. Left and right arrows: previous or next scene. With reduced motion turned on, scenes show their final frame and do not advance on their own.</p>
+    </main>
+    <script type="module" src="./explainer.ts"></script>
+  </body>
+</html>
