@@ -5,14 +5,24 @@ coding revived with WebGPU, for the Kiroween 2026 Resurrection category.
 Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
 [0001](decisions/0001-choose-fractal-webgpu.md),
 [0002](decisions/0002-single-focus-transparent-zoom.md),
-[0004](decisions/0004-gpu-encoder-precision.md).
+[0004](decisions/0004-gpu-encoder-precision.md),
+[0008](decisions/0008-adaptive-block-parameters.md) (adaptive blocks, Proposed),
+[0009](decisions/0009-scale-ladder-zoom.md) (scale-ladder zoom, Proposed),
+[0010](decisions/0010-filter-check-on-adaptive-encoder.md) (filter check, Proposed),
+[0011](decisions/0011-colour-planes-and-chroma-switches.md) (colour, Proposed).
 
 ## Components and boundaries
 
 ```
 src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check)
-            image, isometry, fit, encoder, decoder, quadtree, provenance,
-            confidence, metrics
+            image, isometry, fit, encoder, decoder, quadtree (CPU quadtree
+            encoder, blocks 16/8/4), overlap (four shifted grids, tent
+            weights, blend, decodeOverlapped), effects (dream, abstraction,
+            negative, kaleidoscope, shimmer composition; flags), shimmer
+            (clock), viewport (zoom and pan maths), ladder (reference for the
+            scale ladder, with the chroma `shift`), colour (4:2:0 planes, size
+            rule, chroma switches, `colourWindow` reference), pacer (scheduler, iteration count), inspect (block
+            under a pixel), provenance, confidence, metrics
             realdecode (real-valued per-pixel decode reference, equal to
             decoder on dequantised codes; decision 0006), synthetic (seeded
             mixed-block-size encodings for tests)
@@ -23,11 +33,25 @@ src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
             completeness check), oracle (GPU vs CPU check), auto (GPU with CPU
             fallback), encoder (passes and readback), decodelayout (range
             map, packing, isometry coordinates, limits, capture plan),
+            ladderlayout, ladder (`LadderView`: scale-ladder window of the
+            level-L canvas, decision 0009), present (f32 buffer to canvas),
+            liveviewer (`LiveViewer`: effects, pacer, decoder, ladder, present
+            per frame; one plane rig for grey, three for colour),
+            colourencoder (`encodeColour`: Y, Cb, Cr through `encodeAuto`),
             decoder (GpuDecoder: ping-pong, warm start, capture; decodeGpu;
-            probeDecodeShader), shaders/ (downsample, stats, search,
-            decode; decode.wgsl body is author-owned)
-src/app/    the product UI and the /selftest page
-studies/    the confidence study (scripts, CSV results)
+            probeDecodeShader), qtlayout (range lists, level plan, dispatch
+            work plan, search shader size substitution), qtdriver (level loop
+            `runQuadtree`, CPU-testable), qtencoder (`encodeGpuQuadtree`),
+            overlaplayout (blend params, limits), overlapdecoder
+            (`OverlapDecoder`: four GpuDecoders plus a blend pass),
+            shaders/ (downsample, stats, search, blend, decode; stats and
+            search are generic over block size 4/8/16; decode.wgsl body is
+            author-owned)
+src/app/    the product UI, the /selftest page (selftest-quadtree,
+            selftest-overlap, selftest-ladder, dev-only selftest-bench and
+            selftest-live) and the /viewer development page (live effects,
+            zoom, block inspector; not the product UI)
+studies/    the confidence study and the adaptive-blocks study (scripts, CSV results)
 test-images/  licence-checked images + SOURCES.md
 ```
 
@@ -62,7 +86,8 @@ Encoding -> confidence (per-block RMS collage error) -> heat-map
 | Everything else | Kiro |
 
 Enforced by `.kiro/steering/collaboration.md` and the `guard-author-owned`
-hook. Learning plan: [learning/track.md](learning/track.md).
+hook. Learning plan: [learning/track.md](learning/track.md). Milestones:
+[roadmap.md](roadmap.md).
 
 ## Kiro setup
 
@@ -83,13 +108,39 @@ Verified:
   `studies/results/confidence.csv` and prints the summary (~30 s for 8 images)
 
 - `pnpm dev`: Vite dev server (used by Playwright's `webServer`)
-- `pnpm build`: verified 2026-11-20 (builds `index.html` and `selftest.html`;
-  prints a Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning for `src/gpu/encoder.ts`,
-  imported both statically and dynamically; harmless)
-- `pnpm shaders:check`: naga 30.0.2 validates `downsample.wgsl`, `stats.wgsl`,
-  `search.wgsl`, `decode.wgsl`
-- `pnpm test:gpu`: Playwright, headed Chrome with WebGPU, runs the 42 encoder
+- `pnpm test` currently: 54 files, 664 passed, 20 skipped (verified at the
+  colour close-out; `testTimeout` is 30 s in `vite.config.ts`)
+- `pnpm study:colour`: colour zoom-2 quality against bicubic on four
+  `test-images/colour/` crops (seconds); writes `studies/results/colour.csv`
+- `python scripts/make_colour_crops.py`: rebuilds `test-images/colour/` from
+  Wikimedia Commons (Pillow, network; checks the licence tag)
+- `/selftest?live=<photo>&colour=1` (dev only): grey versus colour frame timing
+- `/viewer?sample=colour/<name>&size=<n>`: colour viewer (size a multiple of 32,
+  at least 64), with chroma switches
+- `pnpm study:filters`: filter-check study on the quadtree encoder (about 1 min);
+  writes `studies/results/filters.csv` (decision 0010). `pnpm study:ladder`:
+  ladder against iterated decode, original and bicubic; writes
+  `studies/results/ladder.csv` (decision 0009)
+- `/viewer?sample=<name>&size=<n>` (with `pnpm dev`): development viewer with the
+  effect controls, zoom to 1024×, shimmer and a block inspector
+- `pnpm study:adaptive`: quadtree and overlap quality study (CPU); writes
+  `studies/results/adaptive.csv` (minutes; overlap rows are the slow part)
+- `pnpm build`: verified at the adaptive-blocks close-out (builds `index.html` and
+  `selftest.html`; prints a Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning for
+  `src/gpu/encoder.ts`, imported both statically and dynamically; harmless)
+- `pnpm shaders:check`: naga 30.0.2 validates `blend.wgsl`, `decode.wgsl`,
+  `downsample.wgsl`, `ladder.wgsl`, `present.wgsl`, and `search.wgsl` and
+  `stats.wgsl` each at RANGE 4, 8 and 16 (11 checks, 7 shader files)
+- `pnpm test:gpu` now also runs the ladder and colour `/selftest` cases and the
+  `/viewer` smoke tests, grey and colour (16 Playwright tests, about 1 min at the
+  colour close-out). Earlier
+  description: Playwright, headed Chrome with WebGPU, runs the 42 encoder
   `/selftest` cases, the 13 decode cases (GPU vs `decodeReal`, tolerance 1 grey
-  level) and the forced-fallback test (~1 min)
-- Dev only: `/selftest?live=<photo>` (live dream-slider timing check, not in
-  `pnpm test:gpu`), run with `pnpm dev`
+  level), the 26 quadtree cases (GPU vs CPU `encodeQuadtree`), the 4 overlap decode
+  cases (GPU vs `decodeOverlapped`) and the forced-fallback test (~50 s; last run
+  at adaptive-blocks task 11)
+- Dev only (run with `pnpm dev`, not in `pnpm test:gpu`):
+  `/selftest?live=<photo>` (live dream-slider timing check) and
+  `/selftest?bench=<photo>&size=<n>` (fixed vs adaptive vs overlapped encode and
+  decode, PSNR at zoom 1 and 2, per-level timings; optional `&cpu=1`, `&live=0`;
+  `@tiled-8`, `@constant`, `@gradient` are synthetic images)

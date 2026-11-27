@@ -101,6 +101,105 @@ programming and shaders.
     on default limits), viewport decode left to `effects`; (6) dream mapping built
     in `effects` (the dev page uses a throwaway); (7) `structure.md` unchanged,
     new files listed in `architecture.md`.
+- **Spec `colour` (M6b): COMPLETE (tasks 1–15; no author tasks), 2026-11-26.**
+  [Decision 0011](decisions/0011-colour-planes-and-chroma-switches.md) is Proposed.
+  - **What it adds:** Y full size plus Cb, Cr half size (4:2:0), each encoded and decoded as its
+    own grey plane. A ladder `shift` word reads chroma at the luma window. `fs_colour` in
+    `present.wgsl` does the RGB conversion. `LiveViewer` holds 1 or 3 plane rigs, and per-effect
+    chroma switches decide which effects also act on Cb and Cr. `/viewer` loads colour samples
+    (`sample=colour/<name>`) with a CPU colour fallback. `decode.wgsl` and `src/core/decoder.ts`
+    were not changed.
+  - **Checks:**
+    - `pnpm test`: 54 files, 664 passed, 20 skipped;
+    - `pnpm typecheck` clean;
+    - `pnpm shaders:check`: 11 checks over 7 files;
+    - `pnpm build` clean (31 images bundled);
+    - `pnpm test:gpu`: 16 Playwright tests passed, including 8 colour oracle cases (worst
+      chroma ladder difference 3.05e-5 grey levels; colour present within 1 grey level, the
+      8-bit rounding) and 7 colour viewer tests.
+  - **New files:**
+    - `src/core/colour.ts`;
+    - `src/gpu/colourencoder.ts`;
+    - `src/app/selftest-colour.ts`, `selftest-live-colour.ts`;
+    - `studies/colourstudy.ts`, `colour-run.ts`;
+    - `scripts/make_colour_crops.py`;
+    - 7 colour crops in `test-images/colour/`, licence rows in `SOURCES.md`.
+  - **Changed:** `ladder.ts` (core and GPU), `ladderlayout.ts`, `ladder.wgsl`, `present.ts`,
+    `present.wgsl`, `liveviewer.ts`, `viewer.*`, `selftest.ts`, `selftest.spec.ts`,
+    `synthetic.ts` (`syntheticColour`), and `vite.config.ts`. The config change is
+    `testTimeout` 30 s: several property tests take 3 to 7 s alone and timed out at 5 s under
+    the parallel full run. That is a likely cause of the intermittent full-suite failure noted
+    since adaptive-blocks.
+  - **Found by tests:**
+    - **Size minimum:** the colour size minimum is 64, not 32 (a 16×16 chroma plane is too
+      small for the quadtree).
+    - **Vite image glob:** Vite's `new URL` template glob covers one directory, so
+      `colour/<name>` 404'd until it got its own literal path.
+    - **Warm start:** the GPU warm start moves pixels on every input, so "changes nothing" is
+      tested on the CPU path.
+  - **Shader review (task 12):** no high findings. The one medium, a comment wrongly saying a
+    frame allocates nothing (`Present` makes one bind group per draw), is fixed. Low, open:
+    `updateSO`/`updateTransforms` run outside an error scope (as before); storage bindings in
+    `present.ts` could be fragment-only; `firstFallback` names only the first plane that fell
+    back; the device acquired by `encodeColour` is not destroyed (as `encodeAuto`).
+  - **Author:** accept or amend 0011, and decide by eye whether kaleidoscope should also act on
+    chroma (the agent's stills did not support the design's reason; see 0011).
+- **Spec `effects` (M6): COMPLETE (tasks 1–18; no author tasks), 2026-11-26.**
+  Checks at close-out: `pnpm test` 51 files, 586 passed, 20 skipped; `pnpm typecheck`
+  clean; `pnpm shaders:check` 11 checks valid across 7 shader files; `pnpm build`
+  clean; `pnpm test:gpu` 9 passed (1.1 min, AMD RDNA 2, Chrome 157), including the
+  ladder cases, the composed-isometry decode cases, the viewer smoke tests and the
+  inspector test. `decode.wgsl` and `src/core/decoder.ts` were not changed.
+  - `src/core`: `effects.ts` (dream, abstraction, negative, kaleidoscope, shimmer
+    composition and flags), `shimmer.ts`, `viewport.ts`, `ladder.ts`, `pacer.ts`,
+    `inspect.ts`; `isometry.ts` gained `compose` and `inverse`.
+  - `src/gpu`: `ladder.ts` + `ladder.wgsl`, `present.ts` + `present.wgsl`,
+    `ladderlayout.ts`, `liveviewer.ts`; `decoder.ts` gained `updateTransforms`,
+    `transformBuffer`, `soBuffer`.
+  - `src/app/viewer.*` (`/viewer`, development page, not the product UI) with a
+    block inspector (hover, or arrow keys on the focused canvas); `selftest-ladder.ts`;
+    `selftest-live.ts` now uses the real pipeline.
+  - Studies: `pnpm study:ladder` (`studies/results/ladder.csv`, decision 0009),
+    `pnpm study:filters` (`studies/results/filters.csv`, decision 0010).
+  - Shader review (task 14.1): no high findings; the two medium ones are fixed
+    (ladderView clamps like the shader; `LiveViewer.frame` has an in-flight guard).
+    The reviewer's low findings were not separately listed in the run record; none is
+    open that I know of.
+  - Limits: timings are one GPU and one session (see Known findings); Q3 and Q4 are
+    not judged; the live path uses the fixed 8×8 encoding through `encodeAuto`, not the
+    quadtree; the ladder is greyscale.
+  - Test fix found at close-out: the tone-curve property test in
+    `studies/filters.test.ts` took 3 to 7 s and failed the 5 s default once when the
+    whole suite ran in parallel; it now has a 60 s limit. One `pnpm test` invocation
+    also hung until its 5 or 10 minute tool timeout and did not repeat on two later
+    runs (12.7 s); cause not found.
+- **Spec `adaptive-blocks` (M5): COMPLETE (tasks 1–13; no author tasks).** Checks
+  run at close-out: `pnpm test` 38 files, 384 passed, 20 skipped (see the flaky
+  note under Known findings); `pnpm typecheck` clean; `pnpm shaders:check` 9 checks
+  valid across 5 shader files (naga); `pnpm build` clean (the known
+  `INEFFECTIVE_DYNAMIC_IMPORT` warning, now also naming `qtencoder.ts`). `pnpm
+  test:gpu` was last run at task 11 (2 passed, ~50 s: 42 encoder, 13 decode, 26
+  quadtree and 4 overlap cases, plus forced fallback; 85 `/selftest` cases ok) and
+  was not rerun for this docs-only task. Decision
+  [0008](decisions/0008-adaptive-block-parameters.md) is **Proposed** (the author
+  accepts it).
+  - `src/core/`: `quadtree.ts` (CPU quadtree encoder, 16/8/4, default threshold 4),
+    `overlap.ts` (four shifted grids, tent weights, blend, `decodeOverlapped`);
+    `encoder.ts` gained optional `EncodeParams.splitThreshold`.
+  - `src/gpu/`: `qtlayout.ts`, `qtdriver.ts` (pure helpers, `planWork` dispatch
+    cap), `qtencoder.ts` (`encodeGpuQuadtree`), `overlaplayout.ts`,
+    `overlapdecoder.ts` (`OverlapDecoder`: four `GpuDecoder`s plus a blend),
+    `shaders/blend.wgsl`; `search.wgsl` and `stats.wgsl` are generic over block size
+    4/8/16; `encoder.ts`, `auto.ts` (`adaptive` option), `oracle.ts`
+    (`compareQuadtrees`) extended. `decode.wgsl` and `src/core/decoder.ts` untouched.
+  - `/selftest`: `selftest-quadtree.ts`, `selftest-overlap.ts`, dev-only
+    `selftest-bench.ts` (`?bench=`). `studies/adaptive.ts` and `pnpm study:adaptive`
+    wrote `studies/results/adaptive.csv`.
+  - Measured results (GPU timings, quality, slow cases, not-measured list) are in the
+    section "adaptive-blocks (M5): evidence" below. Headline: GPU quadtree encode
+    257–335 ms at 256×256 (about 40–70× faster than the CPU quadtree), overlapped live
+    decode 26–41 updates/s, overlap gain small (+0.06 to 0.28 dB), bicubic still
+    beats every fractal variant at zoom 2.
 - Git: initialised on `main`; public repo pushed at
   https://github.com/jephoton/collage-fractal-compressor (as `jephoton`), with
   `.kiro/` tracked from the first commit. Root also has `.gitignore`, `README.md`
@@ -128,18 +227,22 @@ programming and shaders.
   [kiro/spec-seeds.md](kiro/spec-seeds.md); write-up journal:
   [kiro/usage-journal.md](kiro/usage-journal.md).
 - Author learning track: [learning/track.md](learning/track.md). L1 (derivation)
-  and L2 (CPU decoder body, now with integer zoom k) done. L4: the author wrote
-  the `decode.wgsl` body (commit 2dc4eef) and all 13 decode cases pass, but the
-  L4 row in `track.md` still reads "unblocked" (the author updates it). L3 (read
-  `src/gpu/shaders/search.wgsl` with `gpu-tutor`) is still open; L5 not started.
+  and L2 (CPU decoder body, now with integer zoom k) done. L3 (reading
+  `search.wgsl`) done. L4 (the `decode.wgsl` body, commit 2dc4eef; all 13 decode
+  cases pass) done. L5 (explain it without notes) not started; due before the video.
+- Milestone roadmap: [roadmap.md](roadmap.md) (relative order, status per milestone).
 - Setun-K brief parked for after the hackathon: [briefs/setun-bitnet.md](briefs/setun-bitnet.md).
 
 ## Next step
 
 1. ~~git + public repo~~, ~~`core-codec`~~, ~~`gpu-encoder`~~, ~~pivot decision 0005~~ done.
-2. ~~`gpu-decoder` (M4)~~ done. **Author:** mark L4 done in
-   `docs/learning/track.md` (L3 is still open, L5 not started).
-3. Next spec: `adaptive-blocks` (M5). Then `effects` (M6), `colour` (M6b, [decision 0007](decisions/0007-colour-milestone.md)), `product-ui` and `deploy` (M7).
+2. ~~`gpu-decoder` (M4)~~ done. Learning track L1 to L4 done; L5 before the video.
+   Milestone order and status: [roadmap.md](roadmap.md).
+3. ~~`adaptive-blocks` (M5)~~ done. **Author:** review and accept or amend decision
+   0008. ~~`effects` (M6)~~ done (see Status). **Author:** accept or amend decisions
+   0009 and 0010; judge kaleidoscope order and shimmer amplitude by eye on `/viewer`
+   (design Q3, Q4). ~~`colour` (M6b)~~ done. **Author:** accept or amend decision 0011
+   (chroma switch defaults). Next spec: `product-ui`, then `deploy` (M7).
    `effects` now covers dream (both directions), infinite zoom, detail negative,
    kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
    **KIV (author, 2026-11-26):** re-evaluate whether abstraction and detail negative
@@ -147,11 +250,70 @@ programming and shaders.
    shows both are block filters. They are cheap to disable, so decide in `product-ui`.
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
    longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
-   dispatch cap (decision 0004); check the official Devpost rules.
+   check the official Devpost rules. (The decision 0004 dispatch cap is closed:
+   `planWork` with `WORK_BUDGET` 2e9 and one submit per dispatch, adaptive-blocks
+   task 6; see Known findings.)
 
 ## Known findings
 
-- **Effects vs pixel filters (2026-11-26, throwaway CPU checks, decision 0005):**
+- **Colour cost and quality (colour task 13, 2026-11-26; details in decision 0011):**
+  - **Setup:** AMD RDNA 2, Chrome 157.0.8103.80, Windows 11, headed. Two colour photos,
+    `dresden-zwinger` (photochrom print) and `documerica-rowan` (rock texture), 512×512, fixed
+    8×8 encoding, m = 8, 100 updates × 3 sweeps, no readback.
+  - **Frame time:** median 14.6 to 15.8 ms in colour against 7.4 to 8.8 ms for the Y plane
+    alone. The ratio is 1.8 to 2.0×, **above the 1.5× estimate** in decision 0007.
+  - **Budget:** **the 16.7 ms target holds on the median, but one sweep median was 18.0 ms**,
+    and the worst single updates were 36 to 38 ms.
+  - **Why:** three decode submissions, each awaited; chroma planes are a quarter of the pixels,
+    but the per-submit cost does not shrink with them. First remedy: one command encoder for
+    the three steps (spec design Q6).
+  - **Encode on the GPU, 512 Y and 256 Cb, Cr:**
+    - Y: device 519 to 539 ms, host refit 2.6 to 3.1 s. That is more than the 1.17 s grey
+      wall time measured earlier on the same photo; the cause was not investigated.
+    - Cb and Cr: 42 to 55 ms device, 92 to 289 ms host.
+    - Unresolved blocks: Cb and Cr 2 to 7 %, Y 3 to 6 %. Smooth chroma was not slow on these
+      photos.
+  - **Quality (`pnpm study:colour`, four 256 crops, zoom 2 of a 128 image):** colour ladder RGB
+    PSNR 20.4 to 28.3 dB against bicubic 23.8 to 32.3 dB, **bicubic 3.4 to 6.3 dB better**.
+  - **Not measured:** other GPUs and browsers, colour at zoom above 2 (the oracle covers levels
+    0 to 4), the adaptive encoder on the live path, overlap in colour, more than one session.
+
+- **Live frame timing with the `effects` pipeline (effects task 15.3, 2026-11-26):**
+  dev page `/selftest?live=dresden-zwinger` (`src/app/selftest-live.ts`, not in
+  `pnpm test:gpu`), run through Playwright (`window.__live.sweep()`).
+  Setup: AMD RDNA 2 (adapter `amd / rdna-2`), Chrome 157.0.8103.80, Windows 11,
+  headed; `dresden-zwinger` 512×512 greyscale centre crop (textured photo), fixed
+  8×8 encoding via `encodeAuto` (GPU encode 1170 ms, includes warm-up).
+  Per update: `composeSO` → `updateSO` → `step(8)` → ladder pass → present to a
+  WebGPU canvas, no readback; 100 updates (λ 0 → 1 → 0), three sweeps, m = 8.
+  - Total per update, median of each sweep: 8.0, 9.6, 10.7 ms (93 to 125 updates/s).
+    Worst single update over all sweeps: 35.6 ms (first sweep, first-use stall);
+    the other two sweeps peak at 16.5 and 15.9 ms.
+  - Parts (sweep medians): `step(8)` 3.9 to 6.4 ms; ladder pass + present 3.1 to 3.6 ms.
+  - **The 16.7 ms target holds on the median** (worst 35.6 ms once; two of the
+    three sweeps stay under 16.7 ms throughout). The Pacer did not need to lower m
+    (this run used the fixed m = 8).
+  - Ladder pass alone, 1024×1024 output, median / worst of 30 passes: L = 0 (zoom 1)
+    3.2 / 4.0 ms; L = 5 (zoom 32) 5.2 / 8.2 ms; L = 10 (zoom 1024) 4.3 / 7.2 ms.
+  - Warm versus cold decode (200 rounds): max difference 0.096 grey levels at λ = 1,
+    0.00015 at λ = 0 (within the 1-level decode tolerance).
+  - Not measured: other GPUs, other browsers, flat or repeating photographs, images
+    other than 512×512, adaptive (quadtree) encodings on the live path, thermal or
+    battery effects, one machine and one session only. Timings include per-submit
+    waits (`onSubmittedWorkDone`), so they are not pure GPU times.
+  - **Q3 and Q4 (shimmer amplitude, kaleidoscope order): not judged.** They are
+    qualitative and need the author's eyes on `/viewer`. Open item for the author.
+- **Effects vs pixel filters on the adaptive encoder (effects task 16.3, 2026-11-26;
+  the quotable numbers, [decision 0010](decisions/0010-filter-check-on-adaptive-encoder.md), Proposed):**
+  `pnpm study:filters`, 3 photos, 256×256 greyscale crops, `encodeQuadtree` defaults,
+  `studies/results/filters.csv`. By the claim rule (best competitor gains under 3 dB
+  and stays under 30 dB) all four effects are filter-reproducible. Best-competitor
+  gains over the untouched decode: dream 3.8 to 7.0 dB, abstraction 20.0 to 20.5 dB,
+  negative 8.5 to 9.4 dB, kaleidoscope 4.2 to 4.9 dB. Competitors are fitted to the
+  effect output (optimistic for a filter); three photos only; overlap not run. KIV
+  input for `product-ui`: abstraction and negative are the most filter-like.
+- **Effects vs pixel filters (2026-11-26, throwaway CPU checks on the fixed 8×8
+  encoding, decision 0005; superseded for quoting by the entry above):**
   3 photos (`tetons-snake-river`, `dresden-zwinger`, `hine-scout-troop`), 256×256
   greyscale centre crops, fixed 8×8 encoding, 12 decode iterations from mid-grey.
   - Dream λ = 1 cannot be reproduced by a filter: tone curve plus 7×7 kernel gains
@@ -165,6 +327,13 @@ programming and shaders.
   - **Caveats:** small sample (one crop per photo, greyscale centre crops only).
     Adaptive blocks (M5) change the grid, so rerun both checks on the M5 encoder
     before the numbers go into the README or video.
+  - **Follow-up (adaptive-blocks R15.5, not yet done):** rerun the filter checks
+    (dream, abstraction, detail negative, kaleidoscope against tone curve plus 7×7
+    kernel and per-block fit) on the M5 encoder before any number above is quoted.
+    With adaptive blocks the "aligned 8×8 fit" becomes a per-leaf fit, and the
+    "shifted grid" check applies to the overlapped output. The throwaway script is not
+    in the repository, so it is rewritten inside `effects` once the effect mappings
+    exist; the `adaptive-blocks` spec does not rebuild it.
 
 - **gpu-decoder, known issues at close-out:**
   - `decode.wgsl` (author, optional): add a comment stating the precondition that
@@ -239,11 +408,14 @@ programming and shaders.
   implemented") and skips the 4 behaviour tests so the suite stays green; they
   activate the moment the body is implemented. No manual toggling needed.
 
-- **gpu-encoder, high (task 12 review; design change, not fixed):** default is one dispatch and one submit
-  per encode (`encoder.ts` `planDispatches`); no default `maxRangesPerDispatch`
-  guards the Windows GPU watchdog. Not reachable today (device limits only
-  allow up to 512×512; timing-512 device part ≈ 172 ms). Decide a default cap
-  and separate submits before raising the size limit.
+- **gpu-encoder, high (task 12 review): CLOSED by adaptive-blocks task 6.** The
+  encoder now plans dispatches with `planWork` (default `WORK_BUDGET` 2e9 multiply-adds
+  per dispatch, design D8) and submits each dispatch separately; `maxRangesPerDispatch`
+  and `workBudget` options still work. Measured in task 12: 512×512 adaptive used 19
+  dispatches against 3 with one submit (3003 ms vs 3228 ms, one run each), no
+  measurable cost, no device loss on this GPU. Hardware where a single long dispatch
+  hits the OS timeout was not available, so the cap's protective effect itself is
+  untested.
 - **gpu-encoder, medium (open):** flat, gradient, tiled and near-flat images are
   88–100 % "unresolved"; each goes to the exact host scan, which equals CPU `encodeGrey`
   work. After building the domain pool once per encode, constant-256 host
@@ -271,3 +443,122 @@ programming and shaders.
 - The study uses 8 greyscale crops. Strong correlations for both predictors
   partly reflect that blocks with more detail are harder for any method; the
   margin between collage and variance is what supports the claim.
+
+## adaptive-blocks (M5): evidence
+
+Merged from the per-task notes (tasks 8, 10, 11, 12). Open findings are collected
+first.
+
+### Open findings (carried forward)
+
+- **Flaky test, unidentified (new at close-out):** one of five `pnpm test` runs
+  reported 1 failed test in 1 file (383 passed), inside an `fc.assert` property; the
+  next four runs and a rerun were all green (384 passed). The failing file and
+  counterexample were not captured (output was truncated). If it recurs, rerun
+  `pnpm test` with the reporter output saved and note the fast-check seed; it may be
+  a rare counterexample or a timeout under load.
+- **Medium (task 11, accepted):** flat and repeating images leave almost every block
+  unresolved, so the GPU quadtree is slower than the CPU on them (decision 0004).
+  Measured in task 12 (below): a repeating synthetic 256×256 takes 32.8 s on the GPU
+  adaptive path against 17.0 s on the CPU quadtree.
+- **Low, open (task 11):** pipelines and shader modules are rebuilt per level and per
+  call (first quadtree case about 400 ms vs about 28 ms afterwards; cache per device
+  and size if live re-encoding matters); `searchLevel` and
+  `computeStatsIntermediates` leak buffers if an exception is thrown (use
+  try/finally); a size with no fitting domain (for example 24×24 at size 16) may
+  dispatch zero workgroups, unverified, no selftest case; `blend.wgsl` is greyscale
+  only (colour, M6b).
+- **Low, open (task 12):** GPU adaptive PSNR on `hine-scout-troop` is 0.3 to 0.4 dB
+  below the CPU study (leaf counts differ slightly); the cause is not established.
+  Overlap rows in the CSV use thresholds 6 and 8, so they are not comparable to the
+  threshold-4 GPU overlap rows.
+- **Low, open (task 8 evidence):** only the photo default case produces mixed leaf
+  sizes; the threshold-edge allowance is covered by unit tests only.
+
+### Task 8: quadtree oracle (done, uncommitted)
+
+- `compareQuadtrees` in `src/gpu/oracle.ts` (leaf-set walk with the threshold-edge allowance, per-leaf bound of decision 0004, `checkInvariants`); 6 unit tests in `oracle.test.ts`.
+- `/selftest` runs 26 quadtree cases (`qt-*`: noise, smooth-noise, gradient, tiled-8 at 32/64/128, plus `dresden-zwinger` 128 crop; default threshold and low threshold 0.25), in `src/app/selftest-quadtree.ts`. The forced-fallback test also runs one adaptive case on the CPU.
+- Verified on AMD RDNA2 (Chrome 157, Windows): `pnpm test:gpu` 2 passed (42 encoder, 13 decode, 26 quadtree cases, fallback); all quadtree cases worst gpuErr/cpuErr = 1.0, 0 leaf-set differences. `pnpm test`, `typecheck`, `build`, `shaders:check` green.
+- Limits of the evidence: only the photo default case produces mixed leaf sizes (3x16, 17x8, 908x4); the synthetic cases end all-4 or all-16, and no threshold-edge difference occurred, so that allowance is covered by unit tests only. Flat or repeating images are slow on the GPU (tiled-8 and gradient at 128: about 1.2 s, all blocks unresolved).
+
+### Task 10: overlapped decode oracle (done, uncommitted)
+- `src/app/selftest-overlap.ts` adds `overlap-z1`, `overlap-z2`, `overlap-z4`, `overlap-so` (wired into `selftest.ts` after the decode cases; `selftest.spec.ts` asserts all four are present, pass and really ran, and lists any skipped by limits). Input: `dresden-zwinger` 64x64 centre crop, encoded once on the CPU with `encodeOverlapped` and the default quadtree parameters (no coarser threshold; grid leaves 16:11 8:36 4:1280 across the four 80x80 grids). GPU `OverlapDecoder` vs `decodeOverlapped` (6 it, mid-grey start); `overlap-so` uses `dreamTransforms` lambda 0.8 per grid via `updateSO`, 8 it, zoom 2, against the CPU blend of per-grid `decodeReal` with the same s/o. Tolerance `DECODE_TOL` = 1, unchanged.
+- Verified on AMD RDNA2 (Chrome 157, Windows): `pnpm test:gpu` 2 passed (49 s). Max GPU-vs-CPU difference 3.05e-5 (z1, z2, so) and 4.58e-5 (z4) grey levels, mean about 5e-6; z4 canvas 256x256 ran (not skipped). GPU step about 16 to 18 ms for all four grids plus blend. The offset convention (k * shift) in `blend.wgsl`, `overlaplayout.ts` and core agrees; no bug found, no agent-owned code changed. `pnpm test` (384 passed, 20 skipped), `typecheck`, `shaders:check`, `build` green.
+- Limits of the evidence: one crop, one GPU, greyscale, zoom up to 4, GPU timings include per-submit waits and are not benchmarks.
+
+### Task 11: shader and host review (done, uncommitted)
+
+`shader-reviewer` reviewed `search.wgsl`, `stats.wgsl`, `blend.wgsl`, `qtencoder.ts`, `overlapdecoder.ts` and `encoder.ts` against `gpu.md` and brief §6.3-6.4, with `pnpm shaders:check` and the `/selftest` oracle (85 cases ok on AMD RDNA2, Chrome 157). No high findings, one medium, five low.
+
+- **Medium (accepted, no code change):** flat and repeating images leave almost every block unresolved (completeness check in `refit.ts`), so the GPU quadtree is slower than the CPU on them (gradient/tiled-8 at 128: about 1.2 s GPU vs 0.65 s CPU; constant-256 about 2 s host time). This is the decision 0004 limit, already disclosed in the product honesty rules; an exact-tie shortcut would need a proof and tests and is left for a separate task.
+- **Low, fixed:** a stale "stride 8" comment in the `search.wgsl` domain walk and a `////` comment typo in `stats.wgsl` (comment text only; `search-comments.test.ts` green).
+- **Low, open:** pipelines and shader modules are rebuilt per level and per call (first qt case about 400 ms vs about 28 ms afterwards; cache per device and size if live re-encoding matters); `searchLevel` and `computeStatsIntermediates` leak buffers if an exception is thrown (use try/finally); a size with no fitting domain (for example 24×24 at size 16) may dispatch zero workgroups, unverified, no selftest case; `blend.wgsl` is greyscale only (colour, M6b).
+- **For the author (exercise L3, reading `search.wgsl`):** the reviewer confirmed three barriers (after the `bCopies` load, after publishing the top-4 lists, once per reduction step); the early return `r >= offset + count` is before every barrier and workgroup-uniform; workgroup memory is 8 704 B (RANGE 4), 10 240 B (8), 12 288 B (16 with WG 128); ties use key = domain × 8 + iso. Worth tracing: why the early return is legal before a barrier, why WG is 128 at RANGE 16, and why the bCopies reads are broadcasts.
+- **Not checked:** other GPUs and lower-limit hardware; the reviewer ran the oracle in the Playwright MCP browser, not `pnpm test:gpu`.
+- **Checks after the comment fixes:** `pnpm test` 384 passed, 20 skipped; `pnpm typecheck`, `pnpm shaders:check` (9 checks), `pnpm build` green; `pnpm test:gpu` 2 passed (50 s).
+
+### Task 12: measurements (done, uncommitted)
+
+Dev page `/selftest?bench=<photo>&size=<n>` (`src/app/selftest-bench.ts`, dispatched from `selftest.ts`, not part of `pnpm test:gpu`; optional `&cpu=1`, `&live=0`; `@tiled-8`, `@constant`, `@gradient` are synthetic images). It publishes `window.__bench` and `window.__selftest.bench`.
+
+**Setup:** AMD RDNA2 (adapter label "amd / rdna-2"), Chrome 157 (headed, installed Chrome), Windows 11, one run per row (no repeats, so timings carry run-to-run noise). Images: greyscale (BT.601 luma) centre crops. Decode: 12 iterations from mid-grey (128). Zoom 2 follows D14: the crop is box-downsampled 2x, encoded, decoded at zoom 2 and compared with the crop. Default parameters (threshold 4, strides 16/8/4). Encode ms is wall time of `encodeAuto` on the GPU path (device ms plus host ms); the first rows follow a warm-up encode.
+
+### Quality (PSNR in dB, GPU encode and GPU decode)
+
+| Image (256x256) | Fixed 8x8 z1 | Adaptive z1 | Adaptive+overlap z1 | Fixed z2 | Adaptive z2 | Adaptive+overlap z2 | Bicubic z2 (CPU study) |
+|---|---|---|---|---|---|---|---|
+| tetons-snake-river | 30.72 | 35.46 | 35.55 | 28.27 | 30.17 | 30.24 | 33.54 |
+| dresden-zwinger | 19.95 | 26.43 | 26.53 | 16.31 | 18.91 | 18.97 | 21.92 |
+| hine-scout-troop | 31.17 | 37.19 | 37.47 | 25.87 | 30.65 | 30.77 | 36.02 |
+| tetons-snake-river 512x512 | 26.23 | 32.25 | 32.31 | 23.30 | 25.64 | 25.68 | not measured |
+
+- **The zoom invents detail. Bicubic scores higher than every fractal variant at zoom 2 on all three 256 photos** (R14.6). Bicubic numbers come from `studies/results/adaptive.csv` (CPU study, Catmull-Rom); the bench page does not compute bicubic. No method recovers detail the camera did not capture.
+- Overlap adds 0.06 to 0.28 dB over the single-grid quadtree at zoom 1 and 0.04 to 0.12 dB at zoom 2, for four encodes. Its value may be visual (fewer block edges), which PSNR does not measure.
+- GPU against the CPU study (`adaptive.csv`, threshold 4, same crops): tetons z1 35.46 vs 35.46, z2 30.17 vs 30.17; dresden z1 26.43 vs 26.43, z2 18.91 vs 18.91 (both match to the second decimal); hine z1 37.19 vs 37.51, z2 30.65 vs 31.07 (GPU 0.3 to 0.4 dB lower). The hine leaf counts also differ (GPU 16:41 8:211 4:2596 against CPU 42/220/2544 in the CSV). The oracle allows threshold-edge differences (R10.2); I did not investigate this gap further, so its cause is not established. Overlap rows in the CSV use thresholds 6 and 8, so they are not comparable to the threshold-4 overlap rows here.
+
+### Encode time (ms, GPU path; device = GPU queue time, host = CPU refit and orchestration)
+
+| Image | Fixed 8x8 | Adaptive | Adaptive, one submit | Adaptive+overlap (4 grids) | Unresolved (adaptive) | CPU adaptive (1 grid) |
+|---|---|---|---|---|---|---|
+| tetons-snake-river 256 | 105 (dev 59, host 47) | 335 (196 + 134) | 265 (156 + 107) | 3197 (666 + 2512) | 22 | 14 172 |
+| dresden-zwinger 256 | 109 | 278 (142 + 133) | 331 | 7241 (883 + 6333) | 17 | 18 152 |
+| hine-scout-troop 256 | 162 | 257 (143 + 111) | 217 | 3513 (874 + 2622) | 14 | 17 820 |
+| tetons-snake-river 512 | 1698 | 3003 (1001 + 1995) | 3228 | 41 893 (4103 + 37 736) | 128 | not run |
+
+- Per-level device and host ms for tetons-snake-river 256 (adaptive): level 16: 256 ranges, 22 unresolved, 16 ms device, 42 ms host; level 8: 924 ranges, 0 unresolved, 50 and 60 ms; level 4: 2952 ranges, 0 unresolved, 130 and 33 ms. Level 4 dominates the device time, as design §8 predicted. All three levels of every row are in `window.__bench` (not stored in the repository).
+- **Host time dominates the overlapped encode** (2.5 s of 3.2 s on tetons 256; 37.7 s of 41.9 s at 512): the exact refit of unresolved blocks across four grids. Unresolved counts across the four grids: 367, 754, 288 (256 crops) and 1437 (512). Overlapped encoding at 512 takes about 42 s here; it is not interactive.
+- **One submit vs default plan (R11.6, `workBudget: Infinity`):** at 256 the default plan already uses one dispatch per level (3 dispatches in both), and the times differ by -21 % to +19 % in both directions, which is noise. At 512 the default plan used 19 dispatches against 3 (3003 ms vs 3228 ms, one run each). No measurable cost from the cap; no measurable gain either. No device-lost or timeout occurred with either plan on this GPU. Hardware where a single long dispatch would hit the OS timeout was not available.
+- **CPU adaptive encode** (`encodeQuadtree`, 256x256, one grid, in the browser's main thread): 14.2 s (tetons), 18.2 s (dresden), 17.8 s (hine), 17.0 s (tiled-8). GPU adaptive on the same images is 257 to 335 ms, about 40 to 70 times faster for the photos. CPU overlapped encode was not run (minutes).
+
+### Slow cases (flat and repeating images, decision 0004)
+
+| Image (256x256) | Fixed 8x8 | Adaptive | Adaptive+overlap | Unresolved (adaptive) | Leaves |
+|---|---|---|---|---|---|
+| `@tiled-8` (synthetic, repeating) | 3961 ms | 32 809 ms | 136 371 ms | 5376 | 4:4096 |
+| `@constant` (synthetic, flat) | 3608 ms | 841 ms | 4492 ms | 256 | 16:256 |
+
+- On the repeating image the GPU adaptive encode takes 32.8 s (31.4 s with one submit), almost all host time (32.6 s), because every block is unresolved and refitted on the CPU. That is about twice the CPU quadtree time for the same image (17.0 s). Overlapped, it takes 136 s. This is the decision 0004 limit, now measured at 256x256, and the product must show progress and the honesty note for such images. The flat image is fast on the adaptive path because the whole image stays at size 16 (256 ranges).
+- PSNR of `@tiled-8` is 10.9 dB at zoom 1 for every variant: the generator's blocks do not reconstruct (the images are a stress case for the search, not a quality test). `@constant` is 92.2 dB for every variant (float limit).
+
+### Live overlapped decode, zoom 1 (method of the gpu-decoder smoke check)
+
+100 updates, lambda 0 to 1 to 0, throwaway dream mapping from `selftest-bench.ts` (not the `effects` mapping), m = 8 iterations per update, after 200 iterations, four grids plus blend, `updateSO` each update, readback and `putImageData` to a 2D canvas.
+
+| Image | Canvas | `step` median (worst) ms | Readback and draw median (worst) ms | Input to draw median (worst) ms | Updates per second (median) |
+|---|---|---|---|---|---|
+| tetons-snake-river | 256x256 | 19.0 (86.3) | 4.5 (10.7) | 24.4 (94.8) | 41 |
+| dresden-zwinger | 256x256 | 19.4 (34.9) | 4.6 (12.5) | 24.9 (45.6) | 40 |
+| hine-scout-troop | 256x256 | 22.7 (57.3) | 5.4 (12.2) | 28.8 (64.1) | 35 |
+| tetons-snake-river | 512x512 | 27.5 (55.1) | 6.6 (13.1) | 37.8 (64.0) | 26 |
+
+`step` includes four 8-iteration decodes and the blend, each submit awaited, so it is not a pure GPU time. The numbers are from one headed Chrome session on one GPU; worst cases include first-use stalls.
+
+### Not measured
+
+Other GPUs (integrated, NVIDIA, Apple, mobile), other browsers, colour, zoom above 2 (zoom 4 is covered by the task 10 oracle only), real flat or repeating photographs (only synthetic `@tiled-8` and `@constant`), more than one run per row, 512x512 for the other photos, CPU overlapped encode, bicubic on the GPU page, the `effects` mapping (the sweep uses a throwaway one), thermal or battery behaviour.
+
+### Notes
+
+- The first bench attempt was cancelled; its throwaway runner and result files were deleted before this run.
+- Encoder and decoder code were not changed by this task; `selftest-bench.ts` and the `?bench` dispatch in `selftest.ts` are the only source additions.

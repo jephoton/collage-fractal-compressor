@@ -125,10 +125,30 @@ Goal: the product features. Decision 0005.
   filter (decision 0005) and the author found them unremarkable. Build them so the
   final UI can drop them cheaply; decide in `product-ui`. Only dream may be claimed
   as fractal-only; rerun the filter checks on the M5 encoder before quoting numbers.
+- Filter-check rerun (adaptive-blocks R15.5): rerun the checks (dream, abstraction,
+  detail negative, kaleidoscope against tone curve plus 7×7 kernel and per-block
+  fit) on the M5 encoder before the numbers are quoted. With adaptive blocks the
+  "aligned 8×8 fit" becomes a per-leaf fit, and the "shifted grid" check applies to
+  the overlapped output. The throwaway script is not in the repository, so rewrite
+  it inside this spec once the effect mappings exist.
+- **Delivered 2026-11-26 (spec `effects`, M6).** Changes from this seed: zoom is a
+  scale ladder (decision 0009), not a viewport decode, so `decode.wgsl` was not
+  touched; the filter-check rerun is done (decision 0010); the inspector is built
+  into `/viewer`. Open for the author: Q3 and Q4 by-eye judgements.
 - Infinite zoom: zoom and pan decode only the visible region at the needed scale.
 - WHEN a slider moves THE SYSTEM SHALL update the image within one animation frame
   on the reference GPU (stated with the GPU and browser).
 - Optional: block inspector (source block, iso, s, o) on hover or keyboard focus.
+
+## 6b. `colour` (M6b)
+
+Seed: decision 0007. **Delivered 2026-11-26** (spec `.kiro/specs/colour/`, decision
+0011 Proposed). Y plus half-size Cb, Cr, each through the grey codec; a ladder `shift`
+for chroma; `fs_colour` present; per-effect chroma switches; CPU colour fallback; colour
+crops in `test-images/colour/`. Measured: colour frames 1.8 to 2.0× the grey cost (above the
+1.5× estimate), within 16.7 ms on the median on AMD RDNA 2. For `product-ui`: use
+`encodeColour` plus the `LiveViewer` `colour` init; colour sizes must be multiples of 32 and
+at least 64.
 
 ## 7. `product-ui` (M7)
 

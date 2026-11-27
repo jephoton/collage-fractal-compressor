@@ -35,7 +35,10 @@ Follow the brief's milestones. Specs, in order (seeds in
 ## Keeping docs current
 
 After each completed spec task: update `docs/current-state.md` (status, next
-step, known issues). Record significant design changes as new files in
+step, known issues). When a spec or milestone closes, or the plan is re-cut,
+update the status column of `docs/roadmap.md` (relative order only, no dates;
+the submission deadline is the only fixed date). When the author reports a
+learning exercise done, update its row in `docs/learning/track.md`. Record significant design changes as new files in
 `docs/decisions/`. When a Kiro feature was used in a notable way (a hook caught
 something, a property test found a bug, MCP enabled a check), add an entry to
 `docs/kiro/usage-journal.md`.

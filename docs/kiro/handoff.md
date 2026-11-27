@@ -55,8 +55,24 @@ Spec order: `core-codec` → `confidence-study` → `gpu-encoder` → `gpu-decod
 
 **`gpu-decoder`:** complete (M4). Task 7 (the body of
 `src/gpu/shaders/decode.wgsl`, exercise L4) was written by the author; tasks 8–10
-(shader review, live-slider smoke check, close-out) are done. Remaining for the
-author: mark L4 done in `docs/learning/track.md`. Next spec: `adaptive-blocks`.
+(shader review, live-slider smoke check, close-out) are done. L4 is marked done in
+`docs/learning/track.md`. Milestone status: `docs/roadmap.md`.
+
+**`adaptive-blocks`:** complete (M5), no author tasks. Quadtree encoder (CPU and
+GPU), overlapped grids and the GPU overlapped decoder, with oracles on `/selftest`
+and a dev bench page. Decision 0008 is Proposed; the author accepts it.
+
+**`effects`:** complete (M6), no author tasks. Dream and abstraction, detail
+negative, kaleidoscope, shimmer, scale-ladder zoom to 1024×, the pacer, the
+`/viewer` dev page with a block inspector, the filter-check study and the ladder
+study. Decisions 0009 and 0010 are Proposed. Author: accept or amend them, and
+judge kaleidoscope order and shimmer amplitude by eye on `/viewer` (Q3, Q4).
+
+
+**`colour`:** complete (M6b), no author tasks. Three-plane 4:2:0 colour on the GPU and the
+CPU path, chroma switches on `/viewer`, colour oracle on `/selftest`, `pnpm study:colour`.
+Decision 0011 is Proposed: the author accepts it and decides by eye whether kaleidoscope
+should also act on chroma. Next spec: `product-ui`.
 
 **After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
 before starting `gpu-encoder`.
