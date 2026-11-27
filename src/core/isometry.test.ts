@@ -6,6 +6,8 @@ import {
   inverseMap,
   applyMap,
   applyIsometry,
+  compose,
+  inverse,
   type Isometry,
 } from "./isometry";
 
@@ -86,5 +88,70 @@ describe("isometry index maps", () => {
   it("rejects invalid block sizes", () => {
     expect(() => forwardMap(0, 0)).toThrow(RangeError);
     expect(() => forwardMap(0, -1)).toThrow(RangeError);
+  });
+});
+
+// effects spec, task 1.1: compose / inverse (design.md, Property 7).
+// compose(a, b) means "apply b, then a". With out[i] = src[map[i]], applying b
+// then a gives out[i] = src[mb[ma[i]]].
+describe("isometry composition", () => {
+  const sizeArb16 = fc.integer({ min: 1, max: 16 });
+
+  /**
+   * Property 7: composition is a group action that matches the index maps.
+   * **Validates: Requirements 5.1, 5.2**
+   */
+  it("[P] compose(a, b) is in 0..7 and its map equals applying b then a", () => {
+    fc.assert(
+      fc.property(isoArb, isoArb, sizeArb16, (a, b, n) => {
+        const c = compose(a, b);
+        expect(ISOMETRIES).toContain(c);
+        const ma = forwardMap(a, n);
+        const mb = forwardMap(b, n);
+        const expected = Array.from(ma, (src) => mb[src]!);
+        expect(Array.from(forwardMap(c, n))).toEqual(expected);
+      }),
+    );
+  });
+
+  /** **Validates: Requirements 5.1, 5.2** */
+  it("[P] compose is associative", () => {
+    fc.assert(
+      fc.property(isoArb, isoArb, isoArb, (a, b, c) => {
+        expect(compose(compose(a, b), c)).toBe(compose(a, compose(b, c)));
+      }),
+    );
+  });
+
+  /** **Validates: Requirements 5.1, 5.2** */
+  it("[P] compose(a, inverse(a)) is the identity, on both sides", () => {
+    fc.assert(
+      fc.property(isoArb, (a) => {
+        expect(compose(a, inverse(a))).toBe(0);
+        expect(compose(inverse(a), a)).toBe(0);
+        expect(compose(0, a)).toBe(a);
+        expect(compose(a, 0)).toBe(a);
+      }),
+    );
+  });
+
+  /** **Validates: Requirements 5.1, 5.2** */
+  it("[P] compose(compose(a, e), inverse(e)) equals a", () => {
+    fc.assert(
+      fc.property(isoArb, isoArb, (a, e) => {
+        expect(compose(compose(a, e), inverse(e))).toBe(a);
+      }),
+    );
+  });
+
+  it("inverse swaps rot90 and rot270", () => {
+    expect(inverse(1)).toBe(3);
+    expect(inverse(3)).toBe(1);
+  });
+
+  it("identity, rot180, flips and transposes are self-inverse", () => {
+    for (const iso of [0, 2, 4, 5, 6, 7] as const) {
+      expect(inverse(iso)).toBe(iso);
+    }
   });
 });

@@ -154,6 +154,8 @@ export class GpuDecoder {
   get transformCount(): number { return this.r.count; }
   /** Iterations done since the last reset. */
   get iteration(): number { return this.iter; }
+  /** The buffer holding the current image (read-only accessor; it changes after each `step`). */
+  get currentImage(): GPUBuffer { return this.r.images[this.current]; }
   /** Largest |s| of the current s/o; UIs can warn when it exceeds sMax (design D13). */
   get maxAbsS(): number { return this.sAbsMax; }
 
@@ -236,6 +238,33 @@ export class GpuDecoder {
     this.gpu.device.queue.writeBuffer(r.so, 0, so as Float32Array<ArrayBuffer>);
     this.sAbsMax = maxAbs(so);
   }
+
+  /**
+   * Rewrite ONLY the transform buffer (one `writeBuffer`) for isometry effects. Geometry
+   * (rx, ry, size, dx, dy) must equal the current one; only `iso` may change. The range
+   * map, image and iteration count are untouched.
+   */
+  updateTransforms(ts: readonly RealTransform[]): void {
+    const r = this.r;
+    if (ts.length !== r.count) throw new RangeError(`updateTransforms needs ${r.count} transforms, got ${ts.length}`);
+    const cur = this.transformList;
+    ts.forEach((t, i) => {
+      const c = cur[i]!;
+      for (const f of ["rx", "ry", "size", "dx", "dy"] as const) {
+        if (t[f] !== c[f]) throw new RangeError(`transform ${i}: ${f} changed (${c[f]} to ${t[f]}); only iso may change`);
+      }
+    });
+    validateTransforms(this.width, this.height, ts);
+    this.gpu.device.queue.writeBuffer(r.transforms, 0, packTransforms(ts) as Uint32Array<ArrayBuffer>);
+    this.transformList = ts;
+  }
+
+  /** The live transform buffer (replaced by `setZoom` and `setTransforms`). */
+  get transformBuffer(): GPUBuffer { return this.r.transforms; }
+  /** Both ping-pong image buffers (replaced by `setZoom` and `setTransforms`); lets hosts pre-build bind groups. */
+  get imageBuffers(): readonly [GPUBuffer, GPUBuffer] { return this.r.images; }
+  /** The live s/o buffer (replaced by `setZoom` and `setTransforms`). */
+  get soBuffer(): GPUBuffer { return this.r.so; }
 
   /** New geometry and s/o at the same canvas size; rebuilds the range map. Resets the image. */
   setTransforms(ts: readonly RealTransform[]): Promise<ScopedResult<void>> {

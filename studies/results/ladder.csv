@@ -1,0 +1,10 @@
+photo,K,small_size,leaves,psnr_ladder_vs_iter,psnr_ladder_vs_orig,psnr_iter_vs_orig,psnr_bicubic_vs_orig
+tetons-snake-river,2,128,820,77.9968,30.1684,30.17,33.5351
+tetons-snake-river,4,64,226,88.0505,27.787,27.7868,29.8157
+tetons-snake-river,8,32,64,87.7778,25.6115,25.6115,27.8629
+dresden-zwinger,2,128,994,58.8116,18.9055,18.9081,21.9208
+dresden-zwinger,4,64,256,55.1007,15.8394,15.8445,17.9659
+dresden-zwinger,8,32,64,64.0178,14.2262,14.2271,15.6651
+hine-scout-troop,2,128,874,111.6207,31.0716,31.0716,36.0223
+hine-scout-troop,4,64,235,68.4679,25.7639,25.767,29.8546
+hine-scout-troop,8,32,61,78.6662,21.9839,21.9842,25.3611

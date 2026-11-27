@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Collage viewer (development)</title>
+    <style>
+      :root {
+        --bg: #14121a;
+        --panel: #1e1b27;
+        --text: #ece9f4;
+        --muted: #a9a3b8;
+        --accent: #ff9b3d;
+        --focus: #5cc8ff;
+        --danger: #ff7a7a;
+        --gap: 12px;
+        --radius: 6px;
+        --stage: 512px;
+      }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+      main { max-width: 960px; margin: 0 auto; padding: var(--gap); }
+      h1 { font-size: 1.2rem; margin: 0 0 var(--gap); }
+      a { color: var(--accent); }
+      .layout { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: flex-start; }
+      #stage { width: var(--stage); max-width: 100%; }
+      #stage canvas { width: 100%; aspect-ratio: 1; background: #000; border-radius: var(--radius); image-rendering: pixelated; touch-action: none; cursor: grab; display: block; }
+      #panel { flex: 1 1 260px; background: var(--panel); border-radius: var(--radius); padding: var(--gap); }
+      .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--gap); }
+      .row.inline { flex-direction: row; align-items: center; gap: 8px; }
+      label { color: var(--muted); }
+      input[type="range"], select { width: 100%; }
+      button, select, input[type="file"] { font: inherit; color: var(--text); background: #2b2738; border: 1px solid #4a4560; border-radius: var(--radius); padding: 4px 8px; }
+      input:focus-visible, select:focus-visible, button:focus-visible, canvas:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      fieldset { border: 1px solid #4a4560; border-radius: var(--radius); margin: 0 0 var(--gap); padding: 8px 12px; }
+      fieldset[hidden] { display: none; }
+      legend { color: var(--muted); padding: 0 4px; }
+      .note { color: var(--muted); font-size: 0.85rem; margin: 0 0 6px; }
+      .inline-check { display: flex; align-items: center; gap: 6px; color: var(--text); }
+      #viewer-honesty { color: var(--muted); font-size: 0.9rem; }
+      #viewer-failure { color: var(--danger); }
+      #viewer-readout, #viewer-inspector { font-variant-numeric: tabular-nums; }
+      #viewer-inspector { color: var(--muted); font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Collage viewer <small>(development page, not the product UI)</small></h1>
+      <p id="viewer-honesty" data-testid="viewer-honesty">
+        The zoom invents detail and is less accurate than plain bicubic enlargement. No method recovers detail the camera did not capture.
+      </p>
+      <p id="viewer-status" role="status" data-testid="viewer-status">Loading…</p>
+      <div id="failure-slot"></div>
+      <div class="layout">
+        <div id="stage">
+          <canvas id="viewer-canvas" data-testid="viewer-canvas" tabindex="0" width="256" height="256" aria-label="Photo view. Drag or use arrow keys to pan."></canvas>
+          <p id="viewer-readout" data-testid="viewer-readout" aria-live="off"></p>
+          <p id="viewer-inspector" data-testid="viewer-inspector" aria-live="off">Hover the picture, or focus it and use the arrow keys, to see which block made a pixel.</p>
+        </div>
+        <div id="panel">
+          <div class="row">
+            <label for="viewer-sample">Sample photo</label>
+            <select id="viewer-sample" data-testid="viewer-sample"></select>
+          </div>
+          <div class="row">
+            <label for="viewer-file">Or choose a file</label>
+            <input id="viewer-file" data-testid="viewer-file" type="file" accept="image/*" />
+          </div>
+          <div class="row">
+            <label for="viewer-zoom">Zoom</label>
+            <input id="viewer-zoom" data-testid="viewer-zoom" type="range" min="1" max="1024" step="any" value="1" />
+          </div>
+          <div id="controls"></div>
+          <fieldset id="chroma-switches" data-testid="chroma-switches" hidden>
+            <legend>Also apply to the colour planes</legend>
+            <p class="note">Effects always act on brightness. Tick one to also act on the colour (Cb and Cr) planes.</p>
+            <div id="chroma-switch-list"></div>
+          </fieldset>
+          <div class="row inline">
+            <input id="viewer-shimmer-on" data-testid="viewer-shimmer-on" type="checkbox" />
+            <label for="viewer-shimmer-on">Shimmer on</label>
+            <button id="viewer-shimmer-step" data-testid="viewer-shimmer-step" type="button">Step clock</button>
+          </div>
+        </div>
+      </div>
+      <p><a href="/">Back</a></p>
+    </main>
+    <script type="module" src="./viewer.ts"></script>
+  </body>
+</html>

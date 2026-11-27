@@ -239,6 +239,74 @@ describe("GpuDecoder", () => {
   });
 });
 
+describe("GpuDecoder updateTransforms and buffer accessors (effects 9.1)", () => {
+  const flipped = ts.map((t) => ({ ...t, iso: ((t.iso + 1) % 8) as typeof t.iso }));
+
+  it("writes only the transform buffer: one writeBuffer, no allocation, no submit", async () => {
+    const m = await make();
+    const buffers = m.log.buffers.length;
+    const writes = m.log.writes.length;
+    const groups = m.log.groups;
+    m.d.updateTransforms(flipped);
+    expect(m.log.writes).toHaveLength(writes + 1);
+    expect(m.log.writes.at(-1)).toMatchObject({ label: "decode-transforms", offset: 0, bytes: 24 * ts.length });
+    expect(m.log.buffers).toHaveLength(buffers);
+    expect(m.log.groups).toBe(groups);
+    expect(m.log.submits).toBe(0);
+  });
+
+  it("keeps the image and the iteration count", async () => {
+    const m = await make();
+    await m.d.step(2);
+    const image = m.d.currentImage;
+    const rangeMapWrites = m.log.writes.filter((w) => w.label === "decode-rangeMap").length;
+    m.d.updateTransforms(flipped);
+    expect(m.d.iteration).toBe(2);
+    expect(m.d.currentImage).toBe(image);
+    expect(m.log.writes.filter((w) => w.label === "decode-rangeMap")).toHaveLength(rangeMapWrites);
+    expect(m.log.writes.some((w) => w.label === "decode-imageA" && w.offset !== 0)).toBe(false);
+  });
+
+  it("accepts the unchanged geometry (same iso) too", async () => {
+    const m = await make();
+    expect(() => m.d.updateTransforms(ts)).not.toThrow();
+  });
+
+  it("throws RangeError when a field other than iso differs", async () => {
+    const m = await make();
+    const writes = m.log.writes.length;
+    for (const field of ["rx", "ry", "size", "dx", "dy"] as const) {
+      const bad = ts.map((t, i) => (i === 0 ? { ...t, [field]: t[field] + 4 } : t));
+      expect(() => m.d.updateTransforms(bad), field).toThrow(RangeError);
+    }
+    expect(m.log.writes).toHaveLength(writes);
+  });
+
+  it("throws RangeError for a wrong length", async () => {
+    const m = await make();
+    expect(() => m.d.updateTransforms(ts.slice(1))).toThrow(RangeError);
+    expect(() => m.d.updateTransforms([...ts, ts[0]!])).toThrow(RangeError);
+  });
+
+  it("transformBuffer and soBuffer return the live buffers", async () => {
+    const m = await make();
+    const t = m.d.transformBuffer as unknown as { label?: string };
+    const s = m.d.soBuffer as unknown as { label?: string };
+    expect(t.label).toBe("decode-transforms");
+    expect(s.label).toBe("decode-so");
+    expect(m.d.transformBuffer).toBe(m.d.transformBuffer);
+    expect(m.d.soBuffer).toBe(m.d.soBuffer);
+    m.d.updateTransforms(flipped);
+    expect(m.d.transformBuffer).toBe(t);
+    await m.d.setZoom(1);
+    expect(m.d.transformBuffer).not.toBe(t);
+    expect(m.d.soBuffer).not.toBe(s);
+    m.d.destroy();
+    expect(() => m.d.transformBuffer).toThrow();
+    expect(() => m.d.soBuffer).toThrow();
+  });
+});
+
 describe("decodeGpu and probeDecodeShader", () => {
   it("decodeGpu returns a canvas-size plane", async () => {
     const f = fake();

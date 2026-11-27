@@ -77,3 +77,42 @@ export function applyMap(block: Float32Array, map: Int32Array): Float32Array {
 export function applyIsometry(iso: Isometry, block: Float32Array, n: number): Float32Array {
   return applyMap(block, forwardMap(iso, n));
 }
+
+/**
+ * Group tables for D4, built once from the 2 x 2 index maps. On a 2 x 2 block
+ * the 8 isometries give 8 distinct permutations, so a map identifies its code.
+ * `applyIsometry(compose(a, b), x, n)` equals
+ * `applyIsometry(a, applyIsometry(b, x, n), n)`: apply b first, then a.
+ */
+const MAPS_2 = ISOMETRIES.map((iso) => forwardMap(iso, 2));
+
+function codeOf2(map: ArrayLike<number>): Isometry {
+  for (const iso of ISOMETRIES) {
+    const m = MAPS_2[iso]!;
+    if (m[0] === map[0] && m[1] === map[1] && m[2] === map[2] && m[3] === map[3]) return iso;
+  }
+  throw new Error("unreachable: not a square symmetry");
+}
+
+const COMPOSE_TABLE: readonly Isometry[] = ISOMETRIES.flatMap((a) =>
+  ISOMETRIES.map((b) => {
+    const ma = MAPS_2[a]!;
+    const mb = MAPS_2[b]!;
+    // out[i] = src[mb[ma[i]]] when b is applied first, then a.
+    return codeOf2([0, 1, 2, 3].map((i) => mb[ma[i]!]!));
+  }),
+);
+
+const INVERSE_TABLE: readonly Isometry[] = ISOMETRIES.map(
+  (a) => ISOMETRIES.find((b) => COMPOSE_TABLE[a * 8 + b] === 0)!,
+);
+
+/** The isometry equal to applying `b` first, then `a`. */
+export function compose(a: Isometry, b: Isometry): Isometry {
+  return COMPOSE_TABLE[a * 8 + b]!;
+}
+
+/** The isometry that undoes `a`: `compose(a, inverse(a)) === 0`. */
+export function inverse(a: Isometry): Isometry {
+  return INVERSE_TABLE[a]!;
+}
