@@ -22,7 +22,7 @@ interface FakeOpts {
 function fake(o: FakeOpts = {}) {
   const log = {
     buffers: [] as { label?: string | undefined; size: number; usage: number }[],
-    writes: [] as { label?: string | undefined; offset: number; bytes: number }[],
+    writes: [] as { label?: string | undefined; offset: number; bytes: number; words?: Uint32Array }[],
     passes: 0,
     dispatches: [] as [number, number][],
     submits: 0,
@@ -68,7 +68,8 @@ function fake(o: FakeOpts = {}) {
     }),
     queue: {
       writeBuffer(b: { label?: string }, offset: number, data: ArrayBufferView) {
-        log.writes.push({ label: b.label, offset, bytes: data.byteLength });
+        const words = data.byteLength % 4 === 0 ? new Uint32Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)) : undefined;
+        log.writes.push({ label: b.label, offset, bytes: data.byteLength, ...(words ? { words } : {}) });
       },
       submit() { log.submits++; },
       onSubmittedWorkDone: async () => {},
@@ -304,6 +305,56 @@ describe("GpuDecoder updateTransforms and buffer accessors (effects 9.1)", () =>
     m.d.destroy();
     expect(() => m.d.transformBuffer).toThrow();
     expect(() => m.d.soBuffer).toThrow();
+  });
+});
+
+// Low review item (product-ui task 12): an animated kaleidoscope amount rewrote every transform
+// through updateTransforms (geometry check, validation, repack) on most frames; measured 20.7 ms
+// median frames against 15.5 ms for an animated dream. updateIsos patches only the iso words.
+describe("GpuDecoder updateIsos", () => {
+  const isosOf = (k: number) => Uint8Array.from(ts, (t, i) => (t.iso + k + i) % 8);
+  const lastTransformWrite = (m: { log: { writes: { label?: string | undefined; words?: Uint32Array }[] } }) =>
+    m.log.writes.filter((w) => w.label === "decode-transforms").at(-1)!;
+
+  it("one writeBuffer of the transform buffer: iso words replaced, geometry words unchanged", async () => {
+    const m = await make();
+    const before = lastTransformWrite(m).words!;
+    const writes = m.log.writes.length;
+    const isos = isosOf(3);
+    m.d.updateIsos(isos);
+    expect(m.log.writes).toHaveLength(writes + 1);
+    const w = lastTransformWrite(m);
+    expect(w).toMatchObject({ offset: 0, bytes: 24 * ts.length });
+    for (let i = 0; i < ts.length; i++) {
+      expect(w.words![6 * i + 5]).toBe(isos[i]);
+      for (let k = 0; k < 5; k++) expect(w.words![6 * i + k]).toBe(before[6 * i + k]);
+    }
+    expect(m.log.submits).toBe(0);
+  });
+
+  it("the isos survive setZoom, and a later updateTransforms replaces them", async () => {
+    const m = await make();
+    const isos = isosOf(5);
+    m.d.updateIsos(isos);
+    await m.d.setZoom(1);
+    const z = lastTransformWrite(m).words!;
+    for (let i = 0; i < ts.length; i++) expect(z[6 * i + 5]).toBe(isos[i]);
+    m.d.updateTransforms(ts);
+    await m.d.setZoom(1);
+    const back = lastTransformWrite(m).words!;
+    for (let i = 0; i < ts.length; i++) expect(back[6 * i + 5]).toBe(ts[i]!.iso);
+  });
+
+  it("throws RangeError for a wrong length or an iso outside 0..7, and writes nothing", async () => {
+    const m = await make();
+    const writes = m.log.writes.length;
+    expect(() => m.d.updateIsos(isosOf(0).slice(1))).toThrow(RangeError);
+    for (const bad of [8, -1, 1.5]) {
+      const a = Array.from(isosOf(0));
+      a[0] = bad;
+      expect(() => m.d.updateIsos(a), String(bad)).toThrow(RangeError);
+    }
+    expect(m.log.writes).toHaveLength(writes);
   });
 });
 

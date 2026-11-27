@@ -19,6 +19,7 @@
  */
 import type { Encoding } from "../core/encoder";
 import { makePlane, type Plane } from "../core/image";
+import type { Isometry } from "../core/isometry";
 import { enlarge, toRealTransforms, type RealTransform } from "../core/realdecode";
 import { checkLimits } from "./buffers";
 import {
@@ -124,6 +125,10 @@ function maxAbs(so: Float32Array): number {
 export class GpuDecoder {
   private res: Resources | null = null;
   private transformList: readonly RealTransform[];
+  /** Packed words of the transform buffer as last written (null before the first allocation). */
+  private packed: Uint32Array | null = null;
+  /** Isos written by `updateIsos` over `transformList` (null when none). */
+  private isoOverride: Uint8Array | null = null;
   private startPlane: Plane;
   private current: 0 | 1 = 0;
   private iter = 0;
@@ -181,6 +186,7 @@ export class GpuDecoder {
 
     const { device } = this.gpu;
     let made: Resources | null = null;
+    let packedT: Uint32Array | null = null;
     const scoped = await withErrorScopes(device, () => {
       const params = buf(device, "decode-params", PARAMS_BYTES, USAGE.UNIFORM | USAGE.COPY_DST);
       const rm = buf(device, "decode-rangeMap", rangeMap.byteLength, USAGE.STORAGE | USAGE.COPY_DST);
@@ -193,7 +199,8 @@ export class GpuDecoder {
       const sentinel = new Float32Array(cw * ch).fill(UNWRITTEN);
       device.queue.writeBuffer(params, 0, packDecodeParams({ canvasW: cw, canvasH: ch, zoom, transformCount: ts.length }) as Uint32Array<ArrayBuffer>);
       device.queue.writeBuffer(rm, 0, rangeMap as Uint32Array<ArrayBuffer>);
-      device.queue.writeBuffer(tr, 0, packTransforms(ts) as Uint32Array<ArrayBuffer>);
+      packedT = packTransforms(ts);
+      device.queue.writeBuffer(tr, 0, packedT as Uint32Array<ArrayBuffer>);
       device.queue.writeBuffer(so, 0, soData as Float32Array<ArrayBuffer>);
       device.queue.writeBuffer(a, 0, startCanvas.data as Float32Array<ArrayBuffer>);
       device.queue.writeBuffer(b, 0, sentinel as Float32Array<ArrayBuffer>);
@@ -219,6 +226,8 @@ export class GpuDecoder {
     if (this.res) this.destroyResources(this.res);
     this.res = made;
     this.transformList = ts;
+    this.packed = packedT;
+    this.isoOverride = null;
     this.startPlane = start;
     this.current = 0;
     this.iter = 0;
@@ -255,8 +264,36 @@ export class GpuDecoder {
       }
     });
     validateTransforms(this.width, this.height, ts);
-    this.gpu.device.queue.writeBuffer(r.transforms, 0, packTransforms(ts) as Uint32Array<ArrayBuffer>);
+    const packed = packTransforms(ts);
+    this.gpu.device.queue.writeBuffer(r.transforms, 0, packed as Uint32Array<ArrayBuffer>);
     this.transformList = ts;
+    this.packed = packed;
+    this.isoOverride = null;
+  }
+
+  /**
+   * Rewrite only the iso word of every transform (one `writeBuffer`), for an animated kaleidoscope.
+   * Unlike `updateTransforms` there is no geometry check or repack: the packed words are kept and
+   * word 5 of each transform is patched. The isos persist through `setZoom` until the next
+   * `updateTransforms` or `setTransforms`.
+   */
+  updateIsos(isos: ArrayLike<number>): void {
+    const r = this.r;
+    if (isos.length !== r.count) throw new RangeError(`updateIsos needs ${r.count} isos, got ${isos.length}`);
+    for (let i = 0; i < isos.length; i++) {
+      const v = isos[i]!;
+      if (!Number.isInteger(v) || v < 0 || v > 7) throw new RangeError(`iso ${i} must be an integer 0..7, got ${v}`);
+    }
+    const packed = (this.packed ??= packTransforms(this.effectiveTransforms()));
+    for (let i = 0; i < isos.length; i++) packed[6 * i + 5] = isos[i]!;
+    this.gpu.device.queue.writeBuffer(r.transforms, 0, packed as Uint32Array<ArrayBuffer>);
+    this.isoOverride = Uint8Array.from(isos);
+  }
+
+  /** The transforms the buffer holds: the list with any `updateIsos` isos written in. */
+  private effectiveTransforms(): readonly RealTransform[] {
+    const o = this.isoOverride;
+    return o ? this.transformList.map((t, i) => ({ ...t, iso: o[i] as Isometry })) : this.transformList;
   }
 
   /** The live transform buffer (replaced by `setZoom` and `setTransforms`). */
@@ -274,7 +311,7 @@ export class GpuDecoder {
   /** Reallocate for zoom k and reset the image from the stored start. */
   async setZoom(k: number): Promise<ScopedResult<void>> {
     checkZoom(k);
-    return this.allocate(k, this.transformList, this.startPlane);
+    return this.allocate(k, this.effectiveTransforms(), this.startPlane);
   }
 
   /** Cold start: upload the (optionally new) start image, enlarged; image 1 gets the sentinel again. */
