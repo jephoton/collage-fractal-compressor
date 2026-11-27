@@ -117,6 +117,14 @@ test("GPU self-test passes every case", async ({ page }) => {
     expect(ladderCasesOnly.every((c) => c.waiting), "ladder cases wait while ladder.wgsl writes nothing").toBe(true);
   }
 
+  // Drawer oracle (product-ui R5.2, R5.6): GPU iterates from a pumpkin vs the CPU reference,
+  // square and non-square, grey and colour.
+  const drawer = cases.filter((c) => c.name.startsWith("drawer-"));
+  console.log(`Drawer cases:\n${drawer.map((c) => `${c.name}: ${c.detail}`).join("\n")}`);
+  expect(drawer.map((c) => c.name).sort()).toEqual(["drawer-colour-64x64", "drawer-colour-96x64", "drawer-grey-64x64", "drawer-grey-96x64"]);
+  for (const c of drawer) expect(c.ok, `${c.name}: ${c.detail}`).toBe(true);
+  if (env.decodeShader === "implemented") for (const c of drawer) expect(c.waiting, `${c.name} must really run`).toBe(false);
+
   // Colour oracle (colour spec R5.4, R5.5): all cases present and ok; the live cases wait only while
   // decode.wgsl does; cases skipped by device limits are listed with the limit.
   const colourNames = [

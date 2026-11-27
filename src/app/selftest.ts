@@ -20,6 +20,7 @@ import {
 import { QUADTREE_CASES, SELFTEST_CASES, generateImage, type CaseKind } from "./selftest-cases";
 import { runDecodeCases, type DecodeShaderState } from "./selftest-decode";
 import { loadColourPlanes, runColourCases } from "./selftest-colour";
+import { runDrawerCases } from "./selftest-drawer";
 import { runLadderCases, type LadderShaderState } from "./selftest-ladder";
 import { runOverlapCases } from "./selftest-overlap";
 import { runQuadtreeCase, runQuadtreeCases } from "./selftest-quadtree";
@@ -499,6 +500,12 @@ async function main(): Promise<void> {
     render(cases);
   });
   env.ladderShader = await runLadderCases(gpu, (name, size) => loadPhotoPlane(name, size, "crop"), env.decodeShader, (c, name) => {
+    if (status) status.textContent = `Running ${name}…`;
+    cases.push(c);
+    render(cases);
+  });
+  await runDrawerCases(gpu, env.decodeShader, (c, name) => {
+    const status = document.getElementById("status");
     if (status) status.textContent = `Running ${name}…`;
     cases.push(c);
     render(cases);
