@@ -101,3 +101,46 @@ export function syntheticEncoding(
     transforms: [transforms],
   };
 }
+
+/**
+ * Seeded synthetic RGBA image for colour tests (colour spec R8.4): a smooth diagonal gradient
+ * between two seeded colours, a few saturated rectangles, and light per-pixel noise. Alpha is
+ * 255. Deterministic. Not a photograph; it only has to exercise colour code with smooth areas,
+ * hard colour edges and strong chroma.
+ */
+export function syntheticColour(width: number, height: number, seed: number): Uint8ClampedArray {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width % 2 !== 0 || height % 2 !== 0) {
+    throw new RangeError(`synthetic colour size must be a positive even integer pair, got ${width}x${height}`);
+  }
+  const rnd = mulberry32(seed);
+  const c0 = [rnd() * 255, rnd() * 255, rnd() * 255];
+  const c1 = [rnd() * 255, rnd() * 255, rnd() * 255];
+  // Saturated rectangles: one pure primary each so strong chroma is always present.
+  const rects = [0, 1, 2].map((k) => {
+    const rw = Math.max(2, Math.floor(width * (0.15 + rnd() * 0.2)));
+    const rh = Math.max(2, Math.floor(height * (0.15 + rnd() * 0.2)));
+    const x = Math.floor(rnd() * (width - rw + 1));
+    const y = Math.floor(rnd() * (height - rh + 1));
+    const colour = [0, 0, 0];
+    colour[k] = 255;
+    return { x, y, rw, rh, colour };
+  });
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const t = (x / Math.max(1, width - 1) + y / Math.max(1, height - 1)) / 2;
+      const px = [0, 1, 2].map((c) => c0[c]! + (c1[c]! - c0[c]!) * t);
+      for (const r of rects) {
+        if (x >= r.x && x < r.x + r.rw && y >= r.y && y < r.y + r.rh) {
+          px[0] = r.colour[0]!;
+          px[1] = r.colour[1]!;
+          px[2] = r.colour[2]!;
+        }
+      }
+      const o = 4 * (y * width + x);
+      for (let c = 0; c < 3; c++) out[o + c] = Math.round(px[c]! + (rnd() - 0.5) * 6);
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}

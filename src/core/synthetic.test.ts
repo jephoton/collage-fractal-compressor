@@ -63,3 +63,36 @@ describe("selftest decode inputs", () => {
     expect([...isos].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 });
+
+import { syntheticColour } from "./synthetic";
+import { isGreyscale } from "./colour";
+
+describe("syntheticColour (colour spec task 5.1, R8.4)", () => {
+  it("is deterministic, has the right size and alpha 255", () => {
+    const a = syntheticColour(32, 64, 7);
+    const b = syntheticColour(32, 64, 7);
+    expect(a.length).toBe(32 * 64 * 4);
+    expect(Array.from(a)).toEqual(Array.from(b));
+    for (let i = 3; i < a.length; i += 4) expect(a[i]).toBe(255);
+  });
+
+  it("different seeds give different images", () => {
+    expect(Array.from(syntheticColour(32, 32, 1))).not.toEqual(Array.from(syntheticColour(32, 32, 2)));
+  });
+
+  it("is a colour image (not greyscale even with tolerance 8) with both smooth and saturated regions", () => {
+    for (const seed of [1, 2, 3, 99]) {
+      const img = syntheticColour(64, 64, seed);
+      expect(isGreyscale(img, 8)).toBe(false);
+      let maxSpread = 0;
+      for (let i = 0; i < img.length; i += 4) maxSpread = Math.max(maxSpread, Math.abs(img[i]! - img[i + 2]!));
+      expect(maxSpread).toBeGreaterThan(100); // strongly saturated pixels exist
+    }
+  });
+
+  it("throws RangeError for a size that is not a positive even integer", () => {
+    expect(() => syntheticColour(31, 32, 1)).toThrow(RangeError);
+    expect(() => syntheticColour(32, 0, 1)).toThrow(RangeError);
+    expect(() => syntheticColour(32.5, 32, 1)).toThrow(RangeError);
+  });
+});
