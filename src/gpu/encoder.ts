@@ -50,7 +50,8 @@ import {
   type Dispatch,
 } from "./layout";
 import { WORK_BUDGET, planWork, searchShaderSource, type PendingBlock } from "./qtlayout";
-import { lazyPool, resolveBlock, saaMaxOf } from "./refit";
+import { abortableTurn, drainYielding, mapYieldingSteps } from "./hostloop";
+import { lazyPool, resolveBlockSteps, saaMaxSteps } from "./refit";
 import downsampleSrc from "./shaders/downsample.wgsl?raw";
 import searchSrc from "./shaders/search.wgsl?raw";
 import statsSrc from "./shaders/stats.wgsl?raw";
@@ -349,6 +350,17 @@ export interface EncodeGpuOptions {
    * dispatch (one submit) per level, as before the cap existed (R11.6).
    */
   readonly workBudget?: number;
+  /**
+   * Give the browser a turn every this many milliseconds during the host refit (product-ui D4).
+   * Default off (one uninterrupted loop, as before). The transforms are the same either way.
+   */
+  readonly yieldEvery?: number;
+  /**
+   * Abandon the encode (product-ui R2.3): checked at every host turn (so only with `yieldEvery`)
+   * and between GPU passes. An abort throws the signal's reason (an AbortError); GPU resources
+   * are freed first.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** The dispatch plan of a level: `planWork` with `maxRangesPerDispatch` applied as a further cap. */
@@ -587,6 +599,7 @@ export async function encodeGpu(
     grid: domainGrid(geo.width, geo.height, params.domainStride),
   };
 
+  options.signal?.throwIfAborted();
   const scoped = await withErrorScopes(device, async (): Promise<LevelSearchSuccess | GpuFailure> => {
     const res = uploadAndShrink(device, plane);
     try {
@@ -598,22 +611,28 @@ export async function encodeGpu(
 
   if (!scoped.ok) return scoped;
   if (!scoped.value.ok) return scoped.value;
+  options.signal?.throwIfAborted();
   const deviceEnd = performance.now();
 
   // Host work (pure TypeScript, refit.ts): exact f64 re-rank of the finalists,
-  // completeness check, exact scan of unresolved blocks.
+  // completeness check, exact scan of unresolved blocks. Outside the error scopes (see qtencoder).
+  const turn = abortableTurn(options.signal);
   const finalists = readFinalists(scoped.value.words, geo.nRanges);
-  const saaMax = saaMaxOf(plane, params.domainStride);
+  const saaMax = await drainYielding(saaMaxSteps(plane, params.domainStride), options.yieldEvery, undefined, turn);
   const getPool = lazyPool(plane, params);
   const rGrid = rangeGrid(geo.width, geo.height);
-  const transforms: Transform[] = [];
-  let unresolvedBlocks = 0;
-  for (let r = 0; r < geo.nRanges; r++) {
-    const o = rangeOrigin(rGrid, r);
-    const resolved = resolveBlock(plane, { rx: o.x, ry: o.y }, finalists[r]!, saaMax, params, getPool);
-    transforms.push(resolved.transform);
-    if (resolved.unresolved) unresolvedBlocks++;
-  }
+  const resolvedAll = await mapYieldingSteps(
+    finalists.slice(0, geo.nRanges),
+    (f, r) => {
+      const o = rangeOrigin(rGrid, r);
+      return resolveBlockSteps(plane, { rx: o.x, ry: o.y }, f, saaMax, params, getPool);
+    },
+    options.yieldEvery,
+    undefined,
+    turn,
+  );
+  const transforms: Transform[] = resolvedAll.map((b) => b.transform);
+  const unresolvedBlocks = resolvedAll.filter((b) => b.unresolved).length;
   const end = performance.now();
 
   return {

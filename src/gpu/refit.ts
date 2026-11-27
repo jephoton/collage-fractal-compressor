@@ -14,6 +14,7 @@ import { ISOMETRIES, forwardMap, type Isometry } from "../core/isometry";
 import { TOPK } from "./buffers";
 import { SENTINEL_KEY, better, type Candidate } from "./candidate";
 import { epsilonBound } from "./fitmirror";
+import { drain, type Steps } from "./hostloop";
 import { strideAt } from "../core/quadtree";
 import { RANGE_SIZE, domainCount, domainGridFor, originOf, type DomainGrid } from "./layout";
 
@@ -171,16 +172,28 @@ function centredSumSquares(x: ArrayLike<number>): number {
   return c;
 }
 
-/** Largest Saa_c (f64) over all domains of the image: the A in ε (D11). */
-export function saaMaxOf(plane: Plane, stride: number, size: number = RANGE_SIZE): number {
+/**
+ * Domains per pause in the step generators below (product-ui R2.2). At block size 16 that is
+ * 64 × 8 × 256 ≈ 131k multiply-adds between pauses, well under a millisecond.
+ */
+export const HOST_CHUNK = 64;
+
+/** Steps of `saaMaxOf`: pauses every HOST_CHUNK domains. */
+export function* saaMaxSteps(plane: Plane, stride: number, size: number = RANGE_SIZE): Steps<number> {
   const grid = domainGridFor(size, plane.width, plane.height, stride);
   let max = 0;
   for (let i = 0; i < domainCount(grid); i++) {
     const o = originOf(grid, i);
     const v = centredSumSquares(shrunkDomain(plane, o.x, o.y, size));
     if (v > max) max = v;
+    if ((i + 1) % HOST_CHUNK === 0) yield;
   }
   return max;
+}
+
+/** Largest Saa_c (f64) over all domains of the image: the A in ε (D11). */
+export function saaMaxOf(plane: Plane, stride: number, size: number = RANGE_SIZE): number {
+  return drain(saaMaxSteps(plane, stride, size));
 }
 
 /** Sbb_c (f64) of the range block at (rx, ry): the B in ε (D11). */
@@ -205,12 +218,12 @@ export interface DomainPool {
   readonly moments: readonly { sa: number; saa: number }[];
 }
 
-/** Build the pool once per image (the cost the per-block scan used to repeat). */
-export function buildPool(
+/** Steps of `buildPool`: pauses every HOST_CHUNK domains. */
+export function* buildPoolSteps(
   plane: Plane,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
   size: number = RANGE_SIZE,
-): DomainPool {
+): Steps<DomainPool> {
   const grid = gridFor(plane, params, size);
   const count = domainCount(grid);
   const shrunk: Float32Array[] = [];
@@ -220,8 +233,24 @@ export function buildPool(
     const s = shrunkDomain(plane, o.x, o.y, size);
     shrunk.push(s);
     moments.push(domainMoments(s));
+    if ((di + 1) % HOST_CHUNK === 0) yield;
   }
   return { shrunk, moments };
+}
+
+/** Build the pool once per image (the cost the per-block scan used to repeat). */
+export function buildPool(
+  plane: Plane,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  size: number = RANGE_SIZE,
+): DomainPool {
+  return drain(buildPoolSteps(plane, params, size));
+}
+
+/** A memoised pool: call it to get the pool at once, or `yield* pool.steps()` to build it in steps. */
+export interface LazyPool {
+  (): DomainPool;
+  steps(): Steps<DomainPool>;
 }
 
 /** A lazy, memoised pool: built on the first call, reused afterwards. */
@@ -229,9 +258,21 @@ export function lazyPool(
   plane: Plane,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
   size: number = RANGE_SIZE,
-): () => DomainPool {
+): LazyPool {
   let pool: DomainPool | null = null;
-  return () => (pool ??= buildPool(plane, params, size));
+  function* steps(): Steps<DomainPool> {
+    if (pool === null) pool = yield* buildPoolSteps(plane, params, size);
+    return pool;
+  }
+  const get = (() => drain(steps())) as LazyPool;
+  get.steps = steps;
+  return get;
+}
+
+/** The pool from a getter, in steps when it is a `LazyPool`. */
+function* poolFrom(getPool: (() => DomainPool) | LazyPool): Steps<DomainPool> {
+  const steps = (getPool as Partial<LazyPool>).steps;
+  return steps ? yield* steps() : getPool();
 }
 
 /**
@@ -248,6 +289,18 @@ export function exactScanBlock(
   getPool?: () => DomainPool,
   size: number = RANGE_SIZE,
 ): ExactChoice {
+  return drain(exactScanSteps(plane, rx, ry, params, getPool, size));
+}
+
+/** Steps of `exactScanBlock`: pauses every HOST_CHUNK domains (and while a `LazyPool` builds). */
+export function* exactScanSteps(
+  plane: Plane,
+  rx: number,
+  ry: number,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  getPool?: (() => DomainPool) | LazyPool,
+  size: number = RANGE_SIZE,
+): Steps<ExactChoice> {
   const grid: DomainGrid = gridFor(plane, params, size);
   const count = domainCount(grid);
   if (count === 0) throw new RangeError(`no domains fit: image ${plane.width}x${plane.height}`);
@@ -256,7 +309,7 @@ export function exactScanBlock(
   const maps = ISOMETRIES.map((iso) => ({ iso, map: forwardMap(iso, size) }));
   let bestError = Infinity;
   let best: ExactChoice | null = null;
-  const pool = (getPool ?? lazyPool(plane, params, size))();
+  const pool = yield* poolFrom(getPool ?? lazyPool(plane, params, size));
   for (let di = 0; di < count; di++) {
     const o = originOf(grid, di);
     const shrunk = pool.shrunk[di]!;
@@ -268,6 +321,7 @@ export function exactScanBlock(
         best = { transform: makeTransform({ rx, ry }, o.x, o.y, iso, r, size), error: r.error };
       }
     }
+    if ((di + 1) % HOST_CHUNK === 0) yield;
   }
   return best!;
 }
@@ -291,12 +345,26 @@ export function resolveBlock(
   getPool?: () => DomainPool,
   size: number = RANGE_SIZE,
 ): ResolvedBlock {
+  return drain(resolveBlockSteps(plane, range, finalists, saaMax, params, getPool, size));
+}
+
+/** Steps of `resolveBlock`: pauses only inside the exact scan of an unresolved block. */
+export function* resolveBlockSteps(
+  plane: Plane,
+  range: RangeOrigin,
+  finalists: readonly Candidate[],
+  saaMax: number,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  getPool?: (() => DomainPool) | LazyPool,
+  size: number = RANGE_SIZE,
+): Steps<ResolvedBlock> {
   const real = finalists.filter((c) => c.key !== SENTINEL_KEY);
   if (real.length >= TOPK) {
     const est = real[TOPK - 1]!.err;
     const { eps } = epsilonBound({ saaMax, sbbC: sbbCOf(plane, range.rx, range.ry, size), est }, params.quant, size);
     if (isUnresolved(real, eps)) {
-      return { transform: exactScanBlock(plane, range.rx, range.ry, params, getPool, size).transform, unresolved: true };
+      const choice = yield* exactScanSteps(plane, range.rx, range.ry, params, getPool, size);
+      return { transform: choice.transform, unresolved: true };
     }
   }
   return { transform: refitFinalists(plane, range, real, params, size).transform, unresolved: false };

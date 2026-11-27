@@ -11,14 +11,21 @@ import { centredStatsF32, fitFromCentredStatsF32 } from "./fitmirror";
 import { epsilonBound } from "./fitmirror";
 import { domainCount, domainGrid, indexOf, originOf, rangeGrid, rangeOrigin, rangeCount } from "./layout";
 import {
+  buildPool,
+  buildPoolSteps,
   exactMoments,
   exactScanBlock,
+  exactScanSteps,
   isUnresolved,
+  lazyPool,
   refitFinalists,
   resolveBlock,
+  resolveBlockSteps,
   saaMaxOf,
+  saaMaxSteps,
   sbbCOf,
 } from "./refit";
+import { DEFAULT_QUADTREE_PARAMS, strideAt } from "../core/quadtree";
 
 const params = DEFAULT_ENCODE_PARAMS;
 
@@ -243,5 +250,64 @@ describe("unresolved fraction on 64x64 selftest images (measurement, not asserte
         `[D11] ${kind} 64x64: unresolved ${unresolved}/${rangeCount(rg)}, resolved-but-different ${wrongResolved}, saaMax ${saaMax.toFixed(0)}, ε(B=1e5, est=1e3) ${eps.toFixed(2)}`,
       );
     }
+  });
+});
+
+describe("step generators pause inside long host work (product-ui R2.2)", () => {
+  /** Drain a generator, counting its pause points. */
+  function count<R>(g: Generator<void, R, void>): { value: R; pauses: number } {
+    let pauses = 0;
+    for (;;) {
+      const r = g.next();
+      if (r.done) return { value: r.value, pauses };
+      pauses++;
+    }
+  }
+
+  it("saaMaxSteps, buildPoolSteps and exactScanSteps pause on a large pool and return the sync result", () => {
+    // 64x64 at size 4, stride 4: 15 x 15 = 225 domains, so 3 pauses per full pass (HOST_CHUNK 64).
+    const plane = makePlane(64, 64, Float32Array.from({ length: 64 * 64 }, (_, i) => (i * 37) % 256));
+    const qp = DEFAULT_QUADTREE_PARAMS;
+    const size = 4;
+    const stride = strideAt(qp, size);
+    const saa = count(saaMaxSteps(plane, stride, size));
+    expect(saa.value).toBe(saaMaxOf(plane, stride, size));
+    expect(saa.pauses).toBeGreaterThanOrEqual(3);
+    const pool = count(buildPoolSteps(plane, qp, size));
+    expect(pool.value).toEqual(buildPool(plane, qp, size));
+    expect(pool.pauses).toBeGreaterThanOrEqual(3);
+    const lp = lazyPool(plane, qp, size);
+    const scan = count(exactScanSteps(plane, 8, 12, qp, lp, size));
+    expect(scan.value).toEqual(exactScanBlock(plane, 8, 12, qp, undefined, size));
+    expect(scan.pauses).toBeGreaterThanOrEqual(6); // the pool build plus the scan itself
+    // The pool is memoised: a second scan pauses only for the scan.
+    const again = count(exactScanSteps(plane, 20, 4, qp, lp, size));
+    expect(again.value).toEqual(exactScanBlock(plane, 20, 4, qp, undefined, size));
+    expect(again.pauses).toBeLessThan(scan.pauses);
+  });
+
+  it("resolveBlockSteps equals resolveBlock for real finalists, resolved or not", () => {
+    fc.assert(
+      fc.property(smallPlane, (plane) => {
+        const grid = domainGrid(plane.width, plane.height, params.domainStride);
+        const saaMax = saaMaxOf(plane, params.domainStride);
+        const rg = rangeGrid(plane.width, plane.height);
+        for (let r = 0; r < rangeCount(rg); r++) {
+          const o = rangeOrigin(rg, r);
+          const all: Candidate[] = [];
+          for (let d = 0; d < domainCount(grid); d++) {
+            const dOrigin = originOf(grid, d);
+            for (const iso of ISOMETRIES) {
+              all.push({ key: makeKey(d, iso), err: fit(exactMoments(plane, o.x, o.y, dOrigin.x, dOrigin.y, iso), params.quant).error });
+            }
+          }
+          const finalists = topKSequential(all, TOPK);
+          const sync = resolveBlock(plane, { rx: o.x, ry: o.y }, finalists, saaMax, params);
+          const stepped = count(resolveBlockSteps(plane, { rx: o.x, ry: o.y }, finalists, saaMax, params, lazyPool(plane, params)));
+          expect(stepped.value).toEqual(sync);
+        }
+      }),
+      { numRuns: 30 },
+    );
   });
 });

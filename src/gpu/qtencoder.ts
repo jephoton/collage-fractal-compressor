@@ -27,7 +27,8 @@ import {
 import { searchLevel, uploadAndShrink, type EncodeGpuOptions, type ImageResources } from "./encoder";
 import { levelsFor, requiredQuadtreeLimits, type Level, type PendingBlock } from "./qtlayout";
 import { runQuadtree, type ResolvedBlockResult } from "./qtdriver";
-import { lazyPool, resolveBlock, saaMaxOf, type DomainPool } from "./refit";
+import { abortableTurn, drainYielding, mapYieldingSteps } from "./hostloop";
+import { lazyPool, resolveBlockSteps, saaMaxSteps, type LazyPool } from "./refit";
 
 /** Per-level report of a quadtree encode. */
 export interface QuadtreeLevelReport {
@@ -110,65 +111,71 @@ export async function encodeGpuQuadtree(
   const t0 = performance.now();
   const reports: QuadtreeLevelReport[] = [];
   // Per-level host caches: saaMax and the lazy domain pool depend on the block size.
-  const hostCache = new Map<number, { saaMax: number; getPool: () => DomainPool }>();
+  const hostCache = new Map<number, { saaMax: number; getPool: LazyPool }>();
 
-  let encoding: Encoding | null = null;
-  let scopedFailure: GpuFailure | null = null;
+  // Error scopes wrap only the GPU sections (upload, and each level's search with its readback).
+  // The host refit runs outside them: with `yieldEvery` it spans many browser turns, and an error
+  // scope left open that long would also catch errors from other GPU work on the device.
+  // `signal` (product-ui R2.3) is checked at every host turn and between levels; an abort throws
+  // the signal's reason (an AbortError) after the image resources are freed.
+  const { signal } = options;
+  const turn = abortableTurn(signal);
+  let res: ImageResources | null = null;
+  let encoding: Encoding;
   try {
-    const scoped = await withErrorScopes(device, async (): Promise<Encoding> => {
-      const res: ImageResources = uploadAndShrink(device, plane);
-      try {
-        return await runQuadtree(plane, params, async (level, blocks) => {
-          const tLevel = performance.now();
-          const r = await searchLevel(
-            device,
-            res,
-            { size: level.size, ranges: blocks, grid: level.domains },
-            params.quant,
-            options,
-          );
-          if (!r.ok) throw new LevelFailure(r);
-          const tDevice = performance.now();
-
-          let cache = hostCache.get(level.size);
-          if (!cache) {
-            cache = {
-              saaMax: saaMaxOf(plane, level.domainStride, level.size),
-              getPool: lazyPool(plane, params, level.size),
-            };
-            hostCache.set(level.size, cache);
-          }
-          const finalists = readFinalists(r.words, blocks.length);
-          const out: ResolvedBlockResult[] = [];
-          let unresolved = 0;
-          for (let i = 0; i < blocks.length; i++) {
-            const b: PendingBlock = blocks[i]!;
-            const resolved = resolveBlock(plane, b, finalists[i]!, cache.saaMax, params, cache.getPool, level.size);
-            out.push(resolved);
-            if (resolved.unresolved) unresolved++;
-          }
-          const tHost = performance.now();
-          reports.push({
-            size: level.size,
-            ranges: blocks.length,
-            unresolved,
-            dispatches: r.dispatches,
-            deviceMs: tDevice - tLevel,
-            hostMs: tHost - tDevice,
-          });
-          return out;
-        });
-      } finally {
-        res.destroy();
-      }
+    signal?.throwIfAborted();
+    const up = await withErrorScopes(device, () => {
+      res = uploadAndShrink(device, plane);
     });
-    if (scoped.ok) encoding = scoped.value;
-    else scopedFailure = scoped;
+    if (!up.ok) return up;
+    const image: ImageResources = res!;
+    encoding = await runQuadtree(plane, params, async (level, blocks) => {
+      signal?.throwIfAborted();
+      const tLevel = performance.now();
+      const scoped = await withErrorScopes(device, () =>
+        searchLevel(device, image, { size: level.size, ranges: blocks, grid: level.domains }, params.quant, options),
+      );
+      if (!scoped.ok) throw new LevelFailure(scoped);
+      const r = scoped.value;
+      if (!r.ok) throw new LevelFailure(r);
+      signal?.throwIfAborted();
+      const tDevice = performance.now();
+
+      let cache = hostCache.get(level.size);
+      if (!cache) {
+        cache = {
+          saaMax: await drainYielding(saaMaxSteps(plane, level.domainStride, level.size), options.yieldEvery, undefined, turn),
+          getPool: lazyPool(plane, params, level.size),
+        };
+        hostCache.set(level.size, cache);
+      }
+      const finalists = readFinalists(r.words, blocks.length);
+      const c = cache;
+      const out: ResolvedBlockResult[] = await mapYieldingSteps(
+        blocks,
+        (b: PendingBlock, i) => resolveBlockSteps(plane, b, finalists[i]!, c.saaMax, params, c.getPool, level.size),
+        options.yieldEvery,
+        undefined,
+        turn,
+      );
+      const unresolved = out.filter((b) => b.unresolved).length;
+      const tHost = performance.now();
+      reports.push({
+        size: level.size,
+        ranges: blocks.length,
+        unresolved,
+        dispatches: r.dispatches,
+        deviceMs: tDevice - tLevel,
+        hostMs: tHost - tDevice,
+      });
+      return out;
+    });
   } catch (e) {
     if (e instanceof LevelFailure) return e.failure;
     throw e;
+  } finally {
+    (res as ImageResources | null)?.destroy();
   }
-  if (scopedFailure) return scopedFailure;
 
-  return { ok: true, encoding: encoding!, levels: reports, gpuMs: performance.now() - t0 };
+  return { ok: true, encoding, levels: reports, gpuMs: performance.now() - t0 };
 }
