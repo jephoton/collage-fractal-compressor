@@ -77,3 +77,29 @@ upscaled.
 | `test-images/adams-aaa-1.png` | [Commons](https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_National_Archives_79-AAA-1.jpg) | Public domain | Ansel Adams, NARA 79-AAA-1 |
 | `test-images/abergavenny.png` | [Commons](https://commons.wikimedia.org/wiki/File:Abergavenny_and_Holy_Mountain,_Wales,_1890-1900.jpg) | Public domain | Photochrom, Detroit Publishing Co. / Photoglob Zürich, 1890-1900 |
 | `test-images/battle-mountain.png` | [Commons](https://commons.wikimedia.org/wiki/File:Battle_Mountain_mines,_Cripple_Creek,_Colorado,_ca._1898.jpg) | Public domain | Detroit Publishing Co., Cripple Creek, Colorado, c. 1898 |
+
+## Colour crops (colour spec, M6b)
+
+`test-images/colour/<name>.png` is the **colour original** of the greyscale file
+`test-images/<name>.png` with the same name: the same Commons page (rows above), the same crop
+rule (short side resized to 1024 px with Lanczos, centre crop 512×512), saved as 8-bit RGB
+instead of greyscale. They live in a subdirectory so that studies that list `test-images/*.png`
+(the confidence study) keep reading only the greyscale files. Rebuild with
+`python scripts/make_colour_crops.py` (needs Pillow and network access). The script reads the
+licence tag from the Commons API and refuses anything that is not "Public domain", rejects
+near-greyscale crops (spread of R, G, B channels at most 8) and checks the crop's luma against
+the greyscale file. Licence tag seen on 2026-11-26: "Public domain" for all seven.
+
+| Colour file | Mean luma difference to the greyscale file (grey levels) | Notes |
+|---|---|---|
+| `colour/dresden-zwinger.png` | 5.69 | Photochrom print, colour original |
+| `colour/abergavenny.png` | 7.05 | Photochrom print |
+| `colour/apollo8-earthrise.png` | 0.36 | NASA, colour |
+| `colour/earth-apollo17.png` | 3.18 | NASA, mostly cloud and ocean; low chroma spread (55) |
+| `colour/blue-marble-west.png` | 4.95 | NASA composite, not a single photograph |
+| `colour/documerica-rowan.png` | 4.66 | EPA Documerica, colour |
+| `colour/documerica-class.png` | 0.91 | EPA Documerica, colour |
+
+The luma differences of the photochrom and composite images (4.7 to 7.1) show the Commons
+version today is not identical in tone to the one used for the greyscale files; the crop
+position matches (a misaligned crop would differ far more).
