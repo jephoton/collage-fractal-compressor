@@ -3,6 +3,7 @@ import fc from "fast-check";
 import {
   CASE_KINDS,
   EXACT_TIE_KINDS,
+  QUADTREE_CASES,
   SELFTEST_CASES,
   generateImage,
   type CaseKind,
@@ -46,6 +47,17 @@ describe("selftest-cases", () => {
     expect(timing[0]!.width).toBe(512);
     expect(timing[0]!.height).toBe(512);
     expect(new Set(SELFTEST_CASES.map((c) => c.name)).size).toBe(SELFTEST_CASES.length);
+  });
+
+  it("quadtree case list covers R10.5: five sources, sizes 32/64/128 in debug order, both variants", () => {
+    expect(new Set(QUADTREE_CASES.map((c) => c.name)).size).toBe(QUADTREE_CASES.length);
+    const sources = new Set(QUADTREE_CASES.map((c) => ("photo" in c.source ? c.source.photo : c.source.kind)));
+    expect([...sources].sort()).toEqual(["dresden-zwinger", "gradient", "noise", "smooth-noise", "tiled-8"]);
+    const synthetic = QUADTREE_CASES.filter((c) => "kind" in c.source).map((c) => c.size);
+    expect(synthetic).toEqual([...synthetic].sort((a, b) => a - b));
+    expect(new Set(synthetic)).toEqual(new Set([32, 64, 128]));
+    expect(QUADTREE_CASES.some((c) => c.variant === "low")).toBe(true);
+    for (const c of QUADTREE_CASES) expect(c.size % 16).toBe(0);
   });
 
   it("exact-tie kinds really are constant / period 8", () => {

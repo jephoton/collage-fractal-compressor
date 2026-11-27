@@ -32,6 +32,8 @@ export interface EncodeParams {
   readonly maxRange: 8 | 16;
   readonly domainStride: number;
   readonly quant: QuantParams;
+  /** Quadtree split threshold (collage RMS, grey levels). Fixed-size encoders ignore it. */
+  readonly splitThreshold?: number;
 }
 
 export interface Encoding {

@@ -31,17 +31,27 @@ function assertStride(stride: number): void {
   }
 }
 
-/** The grid of domain origins: every `stride` pixels with a 16x16 block inside. */
-export function domainGrid(width: number, height: number, stride: number): DomainGrid {
+/**
+ * The grid of domain origins for range blocks of `size`: every `stride` pixels
+ * with a (2 * size) block inside (adaptive-blocks D3).
+ */
+export function domainGridFor(size: number, width: number, height: number, stride: number): DomainGrid {
   assertStride(stride);
-  const fits = width >= DOMAIN_SIZE && height >= DOMAIN_SIZE;
+  if (!Number.isInteger(size) || size < 1) throw new RangeError(`bad block size ${size}`);
+  const dom = 2 * size;
+  const fits = width >= dom && height >= dom;
   return {
     width,
     height,
     stride,
-    cols: fits ? Math.floor((width - DOMAIN_SIZE) / stride) + 1 : 0,
-    rows: fits ? Math.floor((height - DOMAIN_SIZE) / stride) + 1 : 0,
+    cols: fits ? Math.floor((width - dom) / stride) + 1 : 0,
+    rows: fits ? Math.floor((height - dom) / stride) + 1 : 0,
   };
+}
+
+/** The grid of domain origins: every `stride` pixels with a 16x16 block inside. */
+export function domainGrid(width: number, height: number, stride: number): DomainGrid {
+  return domainGridFor(RANGE_SIZE, width, height, stride);
 }
 
 export function domainCount(grid: DomainGrid): number {

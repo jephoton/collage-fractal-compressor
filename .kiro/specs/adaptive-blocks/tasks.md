@@ -22,7 +22,7 @@ No commits unless the author asks.
 
 ## CPU specification
 
-- [ ] 1. Quadtree encoder (`src/core/quadtree.ts`, `src/core/encoder.ts`)
+- [x] 1. Quadtree encoder (`src/core/quadtree.ts`, `src/core/encoder.ts`)
   - Add optional `splitThreshold?: number` to `EncodeParams` in `encoder.ts` (D5); no
     other change there.
   - `quadtree.ts`: `QuadtreeParams`, `DEFAULT_QUADTREE_PARAMS` (minRange 4, maxRange
@@ -45,7 +45,7 @@ No commits unless the author asks.
   - Images in properties are 32 to 64 px per side so CPU encoding stays quick.
   - _Requirements: R1.1–R1.10, R2.1–R2.8, R15.2, R15.3_
 
-- [ ] 2. Overlapped grids (`src/core/overlap.ts`)
+- [x] 2. Overlapped grids (`src/core/overlap.ts`)
   - `OVERLAP_SHIFTS`, `overlapPad`, `shiftedPlane` (edge-replicated, D9),
     `encodeOverlapped` (four `encodeQuadtree` calls), `tentWeights`, `blendWeights`
     (normalised, cropped to the photo canvas, D10), `blendPlanes`, `decodeOverlapped`
@@ -66,7 +66,7 @@ No commits unless the author asks.
     size; zero iterations equals the blended enlarged start (R7.3); RangeError case.
   - _Requirements: R3.1, R3.2, R5.1–R5.5, R6.1–R6.6, R7.1–R7.3, R15.2, R15.3_
 
-- [ ] 3. Quality study and threshold choice (`studies/adaptive.ts`, decision 0008)
+- [x] 3. Quality study and threshold choice (`studies/adaptive.ts`, decision 0008)
   - `studies/adaptive.ts` and `pnpm study:adaptive` (add to `package.json`; reuses
     the study helpers): for the photos named in R14.1 plus up to five more study
     photos, 256×256 greyscale centre crops. Zoom 1: encode, `decodeReal` from
@@ -88,11 +88,11 @@ No commits unless the author asks.
   - Do not claim the prototype numbers (decision 0005); report what this run measures.
   - _Requirements: R4.1–R4.5, R14.6_
 
-- [ ] 3a. Checkpoint: ensure `pnpm test` and `pnpm typecheck` pass; ask the user if questions arise.
+- [x] 3a. Checkpoint: ensure `pnpm test` and `pnpm typecheck` pass; ask the user if questions arise.
 
 ## Pure GPU helpers and shaders
 
-- [ ] 4. Size-generic pure helpers (`src/gpu/layout.ts`, `buffers.ts`, `fitmirror.ts`, `refit.ts`, new `qtlayout.ts`, `qtdriver.ts`)
+- [x] 4. Size-generic pure helpers (`src/gpu/layout.ts`, `buffers.ts`, `fitmirror.ts`, `refit.ts`, new `qtlayout.ts`, `qtdriver.ts`)
   - `layout.ts`: `domainGridFor(size, width, height, stride)` (the existing
     `domainGrid` calls it with size 8; behaviour unchanged). `buffers.ts`: `Params`
     carries `rangeSize` in the former `pad0` word (`packParams` / `unpackParams`
@@ -119,7 +119,7 @@ No commits unless the author asks.
     worst case at 512×512 gives several dispatches; a single huge range still gets one.
   - _Requirements: R8.3, R8.6, R8.9, R9.2–R9.5, R11.1, R11.2, R15.2, R15.3_
 
-- [ ] 5. Search and stats shaders for sizes 16, 8, 4 (`search.wgsl`, `stats.wgsl`, `scripts/hooks/check-wgsl.mjs`)
+- [x] 5. Search and stats shaders for sizes 16, 8, 4 (`search.wgsl`, `stats.wgsl`, `scripts/hooks/check-wgsl.mjs`)
   - `search.wgsl`: `const RANGE`, `const WG` (and `N_PIX = RANGE²`), range list
     binding (`array<vec2<u32>>`) replacing the raster-index maths (D6), domain window
     RANGE×RANGE in the half image, `bCopies` and reduction arrays sized from the
@@ -140,7 +140,7 @@ No commits unless the author asks.
   - Run `pnpm shaders:check` (all pass) and `pnpm test`.
   - _Requirements: R8.1–R8.8, R12.2_
 
-- [ ] 6. Make `encodeGpu` size-generic and add the dispatch cap (`src/gpu/encoder.ts`, `src/gpu/auto.ts`)
+- [x] 6. Make `encodeGpu` size-generic and add the dispatch cap (`src/gpu/encoder.ts`, `src/gpu/auto.ts`)
   - Refactor the passes in `encoder.ts` so a level routine takes (size, Range_List,
     domain grid): per-level `Params` with `rangeSize`, range-list buffer, stats for
     that size, search compiled from `searchShaderSource(searchSrc, size)`, plan from
@@ -157,7 +157,7 @@ No commits unless the author asks.
 
 ## GPU quadtree
 
-- [ ] 7. GPU quadtree encoder and `encodeAuto` (`src/gpu/qtencoder.ts`, `src/gpu/auto.ts`)
+- [x] 7. GPU quadtree encoder and `encodeAuto` (`src/gpu/qtencoder.ts`, `src/gpu/auto.ts`)
   - `encodeGpuQuadtree(gpu, plane, params, options)` per D7: upload and shrink once;
     per level: search the pending list (task 6 routine), one readback, host
     `resolveBlock` at that size, decide splits, next list via `childRanges`; assemble
@@ -175,7 +175,7 @@ No commits unless the author asks.
     `limit-insufficient`.
   - _Requirements: R9.1, R9.6–R9.9, R13.1–R13.3_
 
-- [ ] 8. Quadtree oracle on `/selftest` (`src/gpu/oracle.ts`, `src/app/selftest*.ts`, `selftest.spec.ts`)
+- [x] 8. Quadtree oracle on `/selftest` (`src/gpu/oracle.ts`, `src/app/selftest*.ts`, `selftest.spec.ts`)
   - `oracle.ts`: `compareQuadtrees(plane, gpuEnc, cpuEnc, params, tol)` (leaf-set
     equality with the threshold-edge allowance of R10.2, per-leaf error bound of
     decision 0004, `checkInvariants`), pure and unit-tested (equal, differing leaf,
@@ -192,7 +192,7 @@ No commits unless the author asks.
 
 ## Overlapped decode
 
-- [ ] 9. GPU overlapped decoder (`src/gpu/overlapdecoder.ts`, `overlaplayout.ts`, `decoder.ts`)
+- [x] 9. GPU overlapped decoder (`src/gpu/overlapdecoder.ts`, `overlaplayout.ts`, `decoder.ts`)
   - `decoder.ts`: add a read-only accessor for the current image buffer (no other
     change; `decoder.test.ts` unchanged and green). Do not touch `decode.wgsl`.
   - `overlaplayout.ts` (pure): `packBlendParams` / `unpackBlendParams`,
@@ -207,7 +207,7 @@ No commits unless the author asks.
   - `pnpm shaders:check` validates `blend.wgsl`.
   - _Requirements: R12.1–R12.8_
 
-- [ ] 10. Overlapped decode oracle (`src/app/selftest*.ts`, `selftest.spec.ts`)
+- [x] 10. Overlapped decode oracle (`src/app/selftest*.ts`, `selftest.spec.ts`)
   - Cases: `overlap-z1`, `overlap-z2`, `overlap-z4` (64×64 photo crop, default
     parameters; z4 only if `requiredOverlapLimits` allows, else reported as skipped
     with the limit), `overlap-so` (real-valued s/o pushed towards sMax by λ = 0.8 via
@@ -218,11 +218,11 @@ No commits unless the author asks.
   - Run `pnpm test:gpu`, `pnpm test`, `pnpm typecheck`, `pnpm build`.
   - _Requirements: R12.9, R10.6_
 
-- [ ] 10a. Checkpoint: ensure `pnpm test`, `pnpm typecheck`, `pnpm shaders:check`, `pnpm build` and `pnpm test:gpu` pass; ask the user if questions arise.
+- [x] 10a. Checkpoint: ensure `pnpm test`, `pnpm typecheck`, `pnpm shaders:check`, `pnpm build` and `pnpm test:gpu` pass; ask the user if questions arise.
 
 ## Review, measurement, close-out
 
-- [ ] 11. Shader and host review
+- [x] 11. Shader and host review
   - Invoke the `shader-reviewer` agent (start `pnpm dev` first so it can open
     `/selftest` through the Playwright MCP): `search.wgsl`, `stats.wgsl`, `blend.wgsl`,
     `qtencoder.ts`, `overlapdecoder.ts`, `encoder.ts` against `gpu.md` and the brief.
@@ -231,7 +231,7 @@ No commits unless the author asks.
     `docs/current-state.md`. Re-run all five check commands until green.
   - _Requirements: R15.6, R15.7_
 
-- [ ] 12. Measurements (`/selftest?bench=<photo>`, dev only, and `studies/results/adaptive.csv`)
+- [x] 12. Measurements (`/selftest?bench=<photo>`, dev only, and `studies/results/adaptive.csv`)
   - Dev page mode in `src/app/selftest-bench.ts` (not part of `pnpm test:gpu`, like
     `?live=`): for a photo, run `encodeAuto` fixed and adaptive, then decode quadtree
     and overlapped on the GPU at zoom 1 and 2, show and publish in
@@ -247,7 +247,7 @@ No commits unless the author asks.
     Note: zoom invents detail and bicubic may score higher (R14.6).
   - _Requirements: R14.1–R14.6_
 
-- [ ] 13. Close-out and follow-ups (docs)
+- [x] 13. Close-out and follow-ups (docs)
   - `docs/current-state.md`: M5 status, test counts, timings, known issues, next
     step `effects`; `docs/architecture.md`: new modules (`quadtree.ts`, `overlap.ts`,
     `qtlayout.ts`, `qtdriver.ts`, `qtencoder.ts`, `overlapdecoder.ts`, `overlaplayout.ts`,

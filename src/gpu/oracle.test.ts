@@ -5,11 +5,13 @@ import { DEFAULT_QUANT } from "../core/fit";
 import { downsample2x, makePlane, type Plane } from "../core/image";
 import { forwardMap, type Isometry } from "../core/isometry";
 import { generateImage, type CaseKind } from "../app/selftest-cases";
+import { DEFAULT_QUADTREE_PARAMS, encodeQuadtree, type QuadtreeParams } from "../core/quadtree";
 import {
   ORACLE_ABS_TOL,
   ORACLE_REL_TOL,
   checkInvariants,
   compareEncodings,
+  compareQuadtrees,
   transformError,
 } from "./oracle";
 
@@ -225,5 +227,70 @@ describe("checkInvariants", () => {
       params: { ...DEFAULT_ENCODE_PARAMS, quant: { ...DEFAULT_QUANT, sMax: 1 } },
     };
     expect(checkInvariants(bad, plane).some((x) => x.index === -1)).toBe(true);
+  });
+});
+
+describe("compareQuadtrees (adaptive-blocks R10)", () => {
+  const plane = generateImage("noise", 32, 32, 11);
+  const withThreshold = (t: number): QuadtreeParams => ({ ...DEFAULT_QUADTREE_PARAMS, splitThreshold: t });
+
+  it("passes an encoding against itself with no set differences", () => {
+    const cpu = encodeQuadtree(plane, withThreshold(30));
+    const r = compareQuadtrees(plane, cpu, cpu, withThreshold(30));
+    expect(r.ok).toBe(true);
+    expect(r.mismatch).toBeUndefined();
+    expect(r.setDifferences).toEqual([]);
+    expect(r.commonLeaves).toBe(cpu.transforms[0]!.length);
+    expect(r.worstRatio).toBeLessThanOrEqual(1);
+    expect(r.errorDifferingLeaves).toBe(0);
+  });
+
+  it("rejects a leaf set that differs away from the threshold edge", () => {
+    // CPU keeps the 16x16 blocks (Infinity); the candidate splits them all (threshold 0).
+    const cpu = encodeQuadtree(plane, withThreshold(Infinity));
+    const gpu = encodeQuadtree(plane, withThreshold(0));
+    const r = compareQuadtrees(plane, gpu, cpu, withThreshold(4));
+    expect(r.ok).toBe(false);
+    expect(r.setDifferences.length).toBeGreaterThan(0);
+    expect(r.setDifferences.every((d) => !d.acceptedAtEdge)).toBe(true);
+    expect(r.setDifferences[0]!.leafIn).toBe("cpu");
+  });
+
+  it("accepts a leaf set that differs only because a block sits on the threshold", () => {
+    const first = encodeQuadtree(plane, withThreshold(Infinity)).transforms[0]![0]!;
+    const edge = first.collageRms;
+    expect(edge).toBeGreaterThan(0);
+    // CPU keeps the first block (rms <= threshold); the candidate splits it (threshold just below).
+    const cpu = encodeQuadtree(plane, withThreshold(edge));
+    const gpu = encodeQuadtree(plane, withThreshold(edge * (1 - 1e-7)));
+    const r = compareQuadtrees(plane, gpu, cpu, withThreshold(edge));
+    expect(r.setDifferences.length).toBeGreaterThan(0);
+    expect(r.setDifferences[0]).toMatchObject({ rx: 0, ry: 0, size: 16, leafIn: "cpu", acceptedAtEdge: true });
+    expect(r.ok).toBe(true);
+  });
+
+  it("rejects a common leaf whose error is clearly worse than the CPU best", () => {
+    const cpu = encodeQuadtree(plane, withThreshold(30));
+    const ts = cpu.transforms[0]!.slice();
+    const t = ts[1]!;
+    ts[1] = { ...t, oQ: t.oQ <= 63 ? t.oQ + 20 : t.oQ - 20 };
+    const r = compareQuadtrees(plane, { ...cpu, transforms: [ts] }, cpu, withThreshold(30));
+    expect(r.ok).toBe(false);
+    expect(r.failures.map((f) => [f.rx, f.ry, f.size])).toContainEqual([t.rx, t.ry, t.size]);
+  });
+
+  it("reports an invariant violation of the GPU encoding", () => {
+    const cpu = encodeQuadtree(plane, withThreshold(30));
+    const ts = cpu.transforms[0]!.slice();
+    ts[0] = { ...ts[0]!, sQ: 99 };
+    const r = compareQuadtrees(plane, { ...cpu, transforms: [ts] }, cpu, withThreshold(30));
+    expect(r.ok).toBe(false);
+    expect(r.invariants.length).toBeGreaterThan(0);
+  });
+
+  it("flags encodings that do not tile instead of throwing", () => {
+    const cpu = encodeQuadtree(plane, withThreshold(30));
+    const r = compareQuadtrees(plane, { ...cpu, transforms: [cpu.transforms[0]!.slice(1)] }, cpu, withThreshold(30));
+    expect(r.ok).toBe(false);
   });
 });

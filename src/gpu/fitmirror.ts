@@ -241,7 +241,7 @@ export function directErrorAtCodes(
 
 /** Unit roundoff of f32: 2^-24. */
 export const U = 2 ** -24;
-/** Pixels per block (8x8). */
+/** Pixels per 8x8 block; other sizes pass `size` to `epsilonTerms` / `epsilonBound`. */
 export const N_PIX = 64;
 /** Safety factor on the first-order bound (design D11). Do not raise silently. */
 export const SAFETY = 2;
@@ -270,8 +270,8 @@ export interface EpsilonBound {
 }
 
 /** Intermediate error terms of D11, exported so tests and the docs can name them. */
-export function epsilonTerms(saaMax: number, sbbC: number, q: QuantParams = DEFAULT_QUANT) {
-  const n = N_PIX;
+export function epsilonTerms(saaMax: number, sbbC: number, q: QuantParams = DEFAULT_QUANT, size = 8) {
+  const n = size * size;
   const oLevels = (1 << q.oBits) - 1;
   const deltaHat = q.oAbsMax / oLevels; // δ̂: half the o step, ≈ 2.008
   const mu = gamma(n + 1) * 255; // μ: error of an f32 mean of 64 pixels
@@ -287,9 +287,9 @@ export function epsilonTerms(saaMax: number, sbbC: number, q: QuantParams = DEFA
  * ε bound of design D11: ε = ε₀(A, B) + ρ·est, A = Saa_max, B = Sbb_c.
  * Monotone in saaMax, sbbC and est (est ≥ 0).
  */
-export function epsilonBound(inp: EpsilonInput, q: QuantParams = DEFAULT_QUANT): EpsilonBound {
+export function epsilonBound(inp: EpsilonInput, q: QuantParams = DEFAULT_QUANT, size = 8): EpsilonBound {
   const { saaMax: A, sbbC: B, est } = inp;
-  const { n, deltaHat, root, dS, dA, dB, dDelta } = epsilonTerms(A, B, q);
+  const { n, deltaHat, root, dS, dA, dB, dDelta } = epsilonTerms(A, B, q, size);
   const sMax = q.sMax;
   const eps0 =
     SAFETY *

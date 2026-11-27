@@ -7,7 +7,7 @@
 import type { EncodeParams } from "../core/encoder";
 import { ISOMETRIES, inverseMap } from "../core/isometry";
 import { SENTINEL_KEY, type Candidate } from "./candidate";
-import { RANGE_SIZE, domainCount, domainGrid, rangeCount, rangeGrid, type Dispatch } from "./layout";
+import { RANGE_SIZE, domainCount, domainGridFor, rangeGrid, type Dispatch } from "./layout";
 
 /** Finalists kept per range block (D11). */
 export const TOPK = 4;
@@ -41,27 +41,47 @@ export interface LimitShortfall {
   readonly actual: number;
 }
 
-/** Largest single buffer the encoder allocates, for an image and params. */
-function largestBufferBytes(width: number, height: number, params: EncodeParams): number {
-  const dom = domainCount(domainGrid(width, height, params.domainStride));
-  const rng = rangeCount(rangeGrid(width, height));
+/** Search workgroup size for range blocks of `size` (design D6): 128 at 16, else 256. */
+export function workgroupSizeFor(size: number): number {
+  return size >= 16 ? 128 : WG_SIZE;
+}
+
+/**
+ * Largest single buffer the encoder allocates, for an image, params and block
+ * size. Domain stride at `size` is `domainStride * size / 8` (D3); at size 8 this
+ * is `params.domainStride`, so the fixed-8 result is unchanged.
+ */
+function largestBufferBytes(width: number, height: number, params: EncodeParams, size: number): number {
+  const stride = (params.domainStride * size) / 8;
+  const dom = domainCount(domainGridFor(size, width, height, stride));
+  const rng = Math.floor(width / size) * Math.floor(height / size);
   const sizes = [
     width * height * 4, // image (f32 per pixel)
     Math.floor(width / 2) * Math.floor(height / 2) * 4, // half image
     dom * 8, // domain stats: vec2<f32>
-    rng * 8, // range stats: vec2<f32>
+    rng * 8, // range stats: vec2<f32>, also the range list (2 u32 per block)
     rng * RESULT_BYTES_PER_RANGE, // results
   ];
   return Math.max(16, ...sizes);
 }
 
-/** Limits needed for this image. Monotone in width and height separately. */
-export function requiredLimits(width: number, height: number, params: EncodeParams): Record<string, number> {
-  const big = largestBufferBytes(width, height, params);
+/**
+ * Limits needed for this image. Monotone in width and height separately.
+ * `size` is the range block size (default 8, the old behaviour).
+ */
+export function requiredLimits(
+  width: number,
+  height: number,
+  params: EncodeParams,
+  size: number = RANGE_SIZE,
+): Record<string, number> {
+  if (size === RANGE_SIZE) rangeGrid(width, height); // keeps the old multiple-of-8 RangeError
+  const big = largestBufferBytes(width, height, params, size);
+  const wg = workgroupSizeFor(size);
   return {
-    maxComputeInvocationsPerWorkgroup: WG_SIZE,
-    maxComputeWorkgroupSizeX: WG_SIZE,
-    maxComputeWorkgroupStorageSize: workgroupMemoryBytes(RANGE_SIZE, WG_SIZE),
+    maxComputeInvocationsPerWorkgroup: wg,
+    maxComputeWorkgroupSizeX: wg,
+    maxComputeWorkgroupStorageSize: workgroupMemoryBytes(size, wg),
     maxStorageBuffersPerShaderStage: SEARCH_STORAGE_BUFFERS,
     maxStorageBufferBindingSize: big,
     maxBufferSize: big,
@@ -93,6 +113,8 @@ export interface Params {
   readonly dispatchX: number;
   /** Max |s|; stored as f32, so unpack returns `Math.fround(sMax)`. */
   readonly sMax: number;
+  /** Range block size (4, 8 or 16), in the former `pad0` word. Absent (0 on the wire) for the old fixed-8 layout. */
+  readonly rangeSize?: number;
 }
 
 /** u32 words in the packed Params (64 bytes, a multiple of 16). */
@@ -110,7 +132,7 @@ function fromBits(u: number): number {
   return f32[0]!;
 }
 
-/** Word order: width, height, stride, rangeCount, domainCols, domainRows, sBits, oBits, dispatchX, sMax(f32), 6 pad. */
+/** Word order: width, height, stride, rangeCount, domainCols, domainRows, sBits, oBits, dispatchX, sMax(f32), rangeSize (0 = fixed 8), 5 pad. */
 export function packParams(p: Params): Uint32Array {
   const w = new Uint32Array(PARAMS_WORDS);
   w[0] = p.width;
@@ -123,12 +145,13 @@ export function packParams(p: Params): Uint32Array {
   w[7] = p.oBits;
   w[8] = p.dispatchX;
   w[9] = toBits(p.sMax);
+  w[10] = p.rangeSize ?? 0;
   return w;
 }
 
 export function unpackParams(w: Uint32Array): Params {
   if (w.length !== PARAMS_WORDS) throw new RangeError(`Params needs ${PARAMS_WORDS} words, got ${w.length}`);
-  return {
+  const base = {
     width: w[0]!,
     height: w[1]!,
     stride: w[2]!,
@@ -140,6 +163,17 @@ export function unpackParams(w: Uint32Array): Params {
     dispatchX: w[8]!,
     sMax: fromBits(w[9]!),
   };
+  return w[10]! === 0 ? base : { ...base, rangeSize: w[10]! };
+}
+
+/** Range list for the search kernel: 2 u32 (rx, ry) per block, in list order. */
+export function packRangeList(blocks: readonly { readonly rx: number; readonly ry: number }[]): Uint32Array {
+  const w = new Uint32Array(blocks.length * 2);
+  blocks.forEach((b, i) => {
+    w[2 * i] = b.rx;
+    w[2 * i + 1] = b.ry;
+  });
+  return w;
 }
 
 // ---------------------------------------------------------------- Dispatch uniform
@@ -213,8 +247,9 @@ export function readFinalists(w: Uint32Array, count: number): Candidate[][] {
  * 512 u32: for iso k and pixel j (0..63), entry k*64 + j is `inverseMap(k, 8)[j]`,
  * the source index in the range block that copy k reads at position j.
  */
-export function buildInverseMaps(): Uint32Array {
-  const out = new Uint32Array(8 * 64);
-  for (const iso of ISOMETRIES) out.set(inverseMap(iso, RANGE_SIZE), iso * 64);
+export function buildInverseMaps(size: number = RANGE_SIZE): Uint32Array {
+  const n = size * size;
+  const out = new Uint32Array(8 * n);
+  for (const iso of ISOMETRIES) out.set(inverseMap(iso, size), iso * n);
   return out;
 }

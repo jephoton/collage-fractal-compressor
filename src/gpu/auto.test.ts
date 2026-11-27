@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { generateImage } from "../app/selftest-cases";
 import { DEFAULT_ENCODE_PARAMS, encodeGrey, type EncodeParams } from "../core/encoder";
 import { makePlane } from "../core/image";
-import { FALLBACK_CODES, encodeAuto, isFallbackCode, type GpuEncodeFn } from "./auto";
+import { DEFAULT_QUADTREE_PARAMS, encodeQuadtree } from "../core/quadtree";
+import { FALLBACK_CODES, encodeAuto, isFallbackCode, type GpuEncodeFn, type GpuQuadtreeFn } from "./auto";
 import type { FallbackCode, GpuFailure, GpuSuccess } from "./device";
 
 const plane = generateImage("noise", 32, 32, 4242);
@@ -171,6 +172,92 @@ describe("encodeAuto", () => {
         encodeAuto(p, DEFAULT_ENCODE_PARAMS, { acquire: async () => ({ ok: false, code: "no-adapter", message: "x" }) }),
       ).rejects.toBeInstanceOf(RangeError);
     }
+  });
+
+  describe("adaptive option", () => {
+    const qtParams = { ...DEFAULT_QUADTREE_PARAMS, splitThreshold: 2 };
+    const qtRef = encodeQuadtree(plane, qtParams);
+    const level = { size: 16, ranges: 4, unresolved: 1, dispatches: 1, deviceMs: 3, hostMs: 1 };
+    const okQt: GpuQuadtreeFn = async (_g, p, params) => ({
+      ok: true,
+      encoding: encodeQuadtree(p, params),
+      levels: [level, { ...level, size: 8, ranges: 8, unresolved: 2, dispatches: 2 }],
+      gpuMs: 9,
+    });
+    const neverFixed: GpuEncodeFn = async () => {
+      throw new Error("fixed encoder must not run");
+    };
+
+    it("selects the quadtree GPU encoder and sums the level report", async () => {
+      const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+        gpu: fakeGpu(),
+        adaptive: qtParams,
+        encode: neverFixed,
+        encodeQuadtreeGpu: okQt,
+      });
+      expect(r.backend).toBe("gpu");
+      expect(r.encoding).toEqual(qtRef);
+      expect(r.timings).toEqual({ gpuMs: 9, cpuMs: null });
+      expect(r.gpuDetail).toEqual({ unresolvedBlocks: 3, dispatches: 3, deviceMs: 6, hostMs: 2 });
+      expect(r.levels).toHaveLength(2);
+    });
+
+    it("adaptive: true uses the default quadtree parameters", async () => {
+      let seen: unknown;
+      await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+        gpu: fakeGpu(),
+        adaptive: true,
+        encodeQuadtreeGpu: async (g, p, params, o) => {
+          seen = params;
+          return okQt(g, p, params, o);
+        },
+      });
+      expect(seen).toBe(DEFAULT_QUADTREE_PARAMS);
+    });
+
+    it("falls back to the CPU quadtree with the failure code", async () => {
+      const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+        gpu: fakeGpu(),
+        adaptive: qtParams,
+        encodeQuadtreeGpu: async () => ({ ok: false, code: "limit-insufficient", message: "short" }),
+        clock: steppingClock(),
+      });
+      expect(r.backend).toBe("cpu");
+      expect(r.fallback).toEqual({ code: "limit-insufficient", message: "short" });
+      expect(r.encoding).toEqual(qtRef);
+      expect(r.levels).toBeUndefined();
+    });
+
+    it("forceFallback with adaptive runs the CPU quadtree", async () => {
+      const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, { adaptive: qtParams, forceFallback: "no-webgpu" });
+      expect(r.fallback?.code).toBe("no-webgpu");
+      expect(r.encoding).toEqual(qtRef);
+    });
+
+    it("without the option the fixed encoder runs and the quadtree one does not", async () => {
+      const r = await encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+        gpu: fakeGpu(),
+        encode: okEncode,
+        encodeQuadtreeGpu: async () => {
+          throw new Error("quadtree encoder must not run");
+        },
+      });
+      expect(r.backend).toBe("gpu");
+      expect(r.encoding).toEqual(cpuRef);
+      expect(r.levels).toBeUndefined();
+    });
+
+    it("RangeError from the quadtree encoder propagates", async () => {
+      await expect(
+        encodeAuto(plane, DEFAULT_ENCODE_PARAMS, {
+          gpu: fakeGpu(),
+          adaptive: true,
+          encodeQuadtreeGpu: async () => {
+            throw new RangeError("bad");
+          },
+        }),
+      ).rejects.toBeInstanceOf(RangeError);
+    });
   });
 
   it("FALLBACK_CODES validates forceFallback values", () => {

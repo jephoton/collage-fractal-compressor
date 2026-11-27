@@ -27,7 +27,24 @@ const TOPICS: Record<string, RegExp[]> = {
   "R12.4 only centred cross-sum in inner loop": [/inner loop/, /sab_c/, /centred/],
   "R12.5 range block stored 8 times": [/stored 8 times/, /isometr/],
   "R12.5 broadcast reads": [/broadcast/],
+  "R8 RANGE and WG constants substituted by the host": [/range and wg/, /searchshadersource/, /const range: u32 = 8u/, /const wg: u32 = 256u/],
+  "R8 why WG is 128 at size 16": [/range 16/, /128/, /12 288 b/, /exactly 16 384 b/, /no\s+margin/],
+  "R8 range list replaces raster index": [/range list/, /vec2<u32>/, /rangelist/],
 };
+
+describe("search.wgsl template declarations", () => {
+  const src = lines.join("\n");
+  it("declares RANGE and WG in the exact line forms the host substitutes", () => {
+    expect(src).toMatch(/^const RANGE: u32 = \d+u;$/m);
+    expect(src).toMatch(/^const WG: u32 = \d+u;$/m);
+  });
+  it("sizes workgroup arrays and the reduction from the constants", () => {
+    expect(src).toMatch(/@workgroup_size\(WG, 1, 1\)/);
+    expect(src).toMatch(/bCopies: array<f32, 8 \* N_PIX>/);
+    expect(src).toMatch(/redErr: array<f32, 4 \* WG>/);
+    expect(src).toMatch(/for \(var s = WG \/ 2u;/);
+  });
+});
 
 describe("search.wgsl explanatory comments", () => {
   for (const [topic, patterns] of Object.entries(TOPICS)) {

@@ -127,3 +127,40 @@ export function buildCaseList(): SelftestCase[] {
 }
 
 export const SELFTEST_CASES: readonly SelftestCase[] = buildCaseList();
+
+// ---------------------------------------------------------------------------
+// Quadtree oracle cases (adaptive-blocks spec, R10.5).
+// ---------------------------------------------------------------------------
+
+/** Split threshold that forces all three Levels (16, 8 and 4) on any textured image. */
+export const QUADTREE_LOW_THRESHOLD = 0.25;
+
+export interface QuadtreeCase {
+  readonly name: string;
+  /** A seeded generator kind, or a test-images/ photo (greyscale centre crop). */
+  readonly source: { readonly kind: CaseKind; readonly seed: number } | { readonly photo: string };
+  readonly size: number;
+  /** "default" uses DEFAULT_QUADTREE_PARAMS; "low" lowers the threshold to QUADTREE_LOW_THRESHOLD. */
+  readonly variant: "default" | "low";
+}
+
+const QUADTREE_KINDS: readonly CaseKind[] = ["noise", "smooth-noise", "gradient", "tiled-8"];
+
+/** Debug order (gpu.md): every kind at 32, then 64, then 128; the real photo crop last. */
+export function buildQuadtreeCases(): QuadtreeCase[] {
+  const cases: QuadtreeCase[] = [];
+  let seed = 31001;
+  for (const size of [32, 64, 128]) {
+    for (const kind of QUADTREE_KINDS) {
+      for (const variant of ["default", "low"] as const) {
+        cases.push({ name: `qt-${kind}-${size}-${variant}`, source: { kind, seed: seed++ }, size, variant });
+      }
+    }
+  }
+  for (const variant of ["default", "low"] as const) {
+    cases.push({ name: `qt-dresden-zwinger-128-${variant}`, source: { photo: "dresden-zwinger" }, size: 128, variant });
+  }
+  return cases;
+}
+
+export const QUADTREE_CASES: readonly QuadtreeCase[] = buildQuadtreeCases();

@@ -31,7 +31,9 @@ import {
   type GpuResult,
   type GpuSuccess,
 } from "./device";
+import { DEFAULT_QUADTREE_PARAMS, encodeQuadtree, type QuadtreeParams } from "../core/quadtree";
 import type { EncodeGpuOptions, GpuEncodeResult } from "./encoder";
+import type { QuadtreeEncodeSuccess, QuadtreeLevelReport } from "./qtencoder";
 
 /** Every Fallback_Code, for `?forceFallback=` validation. Kept in sync with `FallbackCode` by the type check below. */
 export const FALLBACK_CODES = [
@@ -73,8 +75,10 @@ export interface AutoEncodeResult {
   /** Present only when the CPU ran because the GPU path could not (R2.1, R2.2, R2.6). */
   readonly fallback?: { readonly code: FallbackCode; readonly message: string };
   readonly timings: EncodeTimings;
-  /** Present only when backend is "gpu". */
+  /** Present only when backend is "gpu". For adaptive encodes the sums over the levels. */
   readonly gpuDetail?: GpuEncodeDetail;
+  /** Present only for an adaptive GPU encode: the per-level report. */
+  readonly levels?: readonly QuadtreeLevelReport[];
   readonly environment: { readonly adapter?: AdapterSummary; readonly userAgent: string };
 }
 
@@ -85,7 +89,23 @@ export type GpuEncodeFn = (
   options: EncodeGpuOptions,
 ) => Promise<GpuEncodeResult>;
 
+export type GpuQuadtreeFn = (
+  gpu: GpuSuccess,
+  plane: Plane,
+  params: QuadtreeParams,
+  options: EncodeGpuOptions,
+) => Promise<QuadtreeEncodeSuccess | GpuFailure>;
+
 export interface AutoEncodeOptions {
+  /**
+   * Adaptive blocks (16/8/4 quadtree). `true` uses `DEFAULT_QUADTREE_PARAMS`; an
+   * object gives the parameters (the `params` argument is then ignored). The
+   * GPU path runs `encodeGpuQuadtree`; every failure path runs the CPU
+   * `encodeQuadtree` with the same fallback code (D13). Omitted: unchanged.
+   */
+  readonly adaptive?: boolean | QuadtreeParams;
+  /** Default: `encodeGpuQuadtree`, imported lazily. Tests inject a fake. */
+  readonly encodeQuadtreeGpu?: GpuQuadtreeFn;
   /** An already-acquired device (preferred: acquire once, reuse). */
   readonly gpu?: GpuResult;
   /** Used only when `gpu` is omitted. Default: `requestGpuDevice()`. */
@@ -115,6 +135,16 @@ async function defaultEncode(
   return mod.encodeGpu(gpu, plane, params, options);
 }
 
+async function defaultEncodeQuadtree(
+  gpu: GpuSuccess,
+  plane: Plane,
+  params: QuadtreeParams,
+  options: EncodeGpuOptions,
+): Promise<QuadtreeEncodeSuccess | GpuFailure> {
+  const mod = await import("./qtencoder");
+  return mod.encodeGpuQuadtree(gpu, plane, params, options);
+}
+
 export async function encodeAuto(
   plane: Plane,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
@@ -122,6 +152,12 @@ export async function encodeAuto(
 ): Promise<AutoEncodeResult> {
   const clock = options.clock ?? (() => performance.now());
   const userAgent = options.userAgent ?? defaultUserAgent();
+  const qtParams: QuadtreeParams | null =
+    options.adaptive === undefined || options.adaptive === false
+      ? null
+      : options.adaptive === true
+        ? DEFAULT_QUADTREE_PARAMS
+        : options.adaptive;
 
   // 1. Decide whether the GPU path can run, and with which device.
   let gpu: GpuSuccess | null = null;
@@ -144,22 +180,48 @@ export async function encodeAuto(
     if (!failure) {
       const encode = options.encode ?? defaultEncode;
       try {
-        const r = await encode(gpu, plane, params, options.encodeOptions ?? {});
-        if (r.ok) {
-          return {
-            encoding: r.encoding,
-            backend: "gpu",
-            timings: { gpuMs: r.gpuMs, cpuMs: null },
-            gpuDetail: {
-              unresolvedBlocks: r.unresolvedBlocks,
-              dispatches: r.dispatches,
-              deviceMs: r.deviceMs,
-              hostMs: r.hostMs,
-            },
-            environment: { adapter: gpu.adapter, userAgent },
-          };
+        if (qtParams) {
+          const q = await (options.encodeQuadtreeGpu ?? defaultEncodeQuadtree)(
+            gpu,
+            plane,
+            qtParams,
+            options.encodeOptions ?? {},
+          );
+          if (q.ok) {
+            const sum = (f: (l: QuadtreeLevelReport) => number): number => q.levels.reduce((a, l) => a + f(l), 0);
+            return {
+              encoding: q.encoding,
+              backend: "gpu",
+              timings: { gpuMs: q.gpuMs, cpuMs: null },
+              gpuDetail: {
+                unresolvedBlocks: sum((l) => l.unresolved),
+                dispatches: sum((l) => l.dispatches),
+                deviceMs: sum((l) => l.deviceMs),
+                hostMs: sum((l) => l.hostMs),
+              },
+              levels: q.levels,
+              environment: { adapter: gpu.adapter, userAgent },
+            };
+          }
+          failure = q;
+        } else {
+          const r = await encode(gpu, plane, params, options.encodeOptions ?? {});
+          if (r.ok) {
+            return {
+              encoding: r.encoding,
+              backend: "gpu",
+              timings: { gpuMs: r.gpuMs, cpuMs: null },
+              gpuDetail: {
+                unresolvedBlocks: r.unresolvedBlocks,
+                dispatches: r.dispatches,
+                deviceMs: r.deviceMs,
+                hostMs: r.hostMs,
+              },
+              environment: { adapter: gpu.adapter, userAgent },
+            };
+          }
+          failure = r;
         }
-        failure = r;
       } catch (e) {
         if (e instanceof RangeError) throw e;
         failure = { ok: false, code: "validation-error", message: e instanceof Error ? e.message : String(e) };
@@ -169,7 +231,7 @@ export async function encodeAuto(
 
   // 3. CPU fallback (encodeGrey throws the same RangeErrors for invalid input).
   const t0 = clock();
-  const encoding = encodeGrey(plane, params);
+  const encoding = qtParams ? encodeQuadtree(plane, qtParams) : encodeGrey(plane, params);
   const cpuMs = clock() - t0;
   return {
     encoding,

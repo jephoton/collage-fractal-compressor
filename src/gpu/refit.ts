@@ -14,10 +14,15 @@ import { ISOMETRIES, forwardMap, type Isometry } from "../core/isometry";
 import { TOPK } from "./buffers";
 import { SENTINEL_KEY, better, type Candidate } from "./candidate";
 import { epsilonBound } from "./fitmirror";
-import { RANGE_SIZE, domainCount, domainGrid, originOf, type DomainGrid } from "./layout";
+import { strideAt } from "../core/quadtree";
+import { RANGE_SIZE, domainCount, domainGridFor, originOf, type DomainGrid } from "./layout";
 
-const N = RANGE_SIZE * RANGE_SIZE;
-const DOMAIN = RANGE_SIZE * 2;
+// Every function below takes a block `size` (default 8, the original behaviour).
+// The domain stride at that size is `strideAt(params, size)` (design D3), which
+// equals `params.domainStride` at size 8.
+function gridFor(plane: Plane, params: EncodeParams, size: number): DomainGrid {
+  return domainGridFor(size, plane.width, plane.height, strideAt(params, size));
+}
 
 /** Origin of a range block (pixels). */
 export interface RangeOrigin {
@@ -41,14 +46,15 @@ function extractBlock(plane: Plane, ox: number, oy: number, n: number): Float32A
 }
 
 /** The 16x16 domain at (dx, dy) shrunk 2x, exactly as `buildDomainPool` does it. */
-function shrunkDomain(plane: Plane, dx: number, dy: number): Float32Array {
-  return downsample2x(makePlane(DOMAIN, DOMAIN, extractBlock(plane, dx, dy, DOMAIN))).data;
+function shrunkDomain(plane: Plane, dx: number, dy: number, size: number): Float32Array {
+  const dom = size * 2;
+  return downsample2x(makePlane(dom, dom, extractBlock(plane, dx, dy, dom))).data;
 }
 
 /** Range moments in `encodePlane` order. */
 function rangeMoments(b: Float32Array): { sb: number; sbb: number } {
   let sb = 0, sbb = 0;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < b.length; i++) {
     sb += b[i]!;
     sbb += b[i]! * b[i]!;
   }
@@ -58,7 +64,7 @@ function rangeMoments(b: Float32Array): { sb: number; sbb: number } {
 /** Domain moments in `encodePlane` order. */
 function domainMoments(shrunk: Float32Array): { sa: number; saa: number } {
   let sa = 0, saa = 0;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < shrunk.length; i++) {
     sa += shrunk[i]!;
     saa += shrunk[i]! * shrunk[i]!;
   }
@@ -73,6 +79,7 @@ function pairMoments(
   dm: { sa: number; saa: number },
 ): Moments {
   let sab = 0;
+  const N = b.length;
   for (let i = 0; i < N; i++) sab += shrunk[map[i]!]! * b[i]!;
   return { n: N, sa: dm.sa, sb: rm.sb, saa: dm.saa, sbb: rm.sbb, sab };
 }
@@ -89,10 +96,11 @@ export function exactMoments(
   dx: number,
   dy: number,
   iso: Isometry,
+  size: number = RANGE_SIZE,
 ): Moments {
-  const b = extractBlock(plane, rx, ry, RANGE_SIZE);
-  const shrunk = shrunkDomain(plane, dx, dy);
-  return pairMoments(shrunk, forwardMap(iso, RANGE_SIZE), b, rangeMoments(b), domainMoments(shrunk));
+  const b = extractBlock(plane, rx, ry, size);
+  const shrunk = shrunkDomain(plane, dx, dy, size);
+  return pairMoments(shrunk, forwardMap(iso, size), b, rangeMoments(b), domainMoments(shrunk));
 }
 
 function makeTransform(
@@ -101,17 +109,18 @@ function makeTransform(
   dy: number,
   iso: Isometry,
   r: { sQ: number; oQ: number; error: number },
+  size: number,
 ): Transform {
   return {
     rx: range.rx,
     ry: range.ry,
-    size: RANGE_SIZE,
+    size,
     dx,
     dy,
     iso,
     sQ: r.sQ,
     oQ: r.oQ,
-    collageRms: Math.sqrt(Math.max(0, r.error) / N),
+    collageRms: Math.sqrt(Math.max(0, r.error) / (size * size)),
   };
 }
 
@@ -126,9 +135,10 @@ export function refitFinalists(
   range: RangeOrigin,
   finalists: readonly Candidate[],
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  size: number = RANGE_SIZE,
 ): ExactChoice {
-  const grid = domainGrid(plane.width, plane.height, params.domainStride);
-  const b = extractBlock(plane, range.rx, range.ry, RANGE_SIZE);
+  const grid = gridFor(plane, params, size);
+  const b = extractBlock(plane, range.rx, range.ry, size);
   const rm = rangeMoments(b);
   let best: { cand: Candidate; error: number; sQ: number; oQ: number; dx: number; dy: number; iso: Isometry } | null =
     null;
@@ -137,15 +147,15 @@ export function refitFinalists(
     const d = Math.floor(c.key / 8);
     const iso = (c.key % 8) as Isometry;
     const o = originOf(grid, d);
-    const shrunk = shrunkDomain(plane, o.x, o.y);
-    const r = fit(pairMoments(shrunk, forwardMap(iso, RANGE_SIZE), b, rm, domainMoments(shrunk)), params.quant);
+    const shrunk = shrunkDomain(plane, o.x, o.y, size);
+    const r = fit(pairMoments(shrunk, forwardMap(iso, size), b, rm, domainMoments(shrunk)), params.quant);
     const exact: Candidate = { err: r.error, key: c.key };
     if (best === null || better(exact, { err: best.error, key: best.cand.key })) {
       best = { cand: exact, error: r.error, sQ: r.sQ, oQ: r.oQ, dx: o.x, dy: o.y, iso };
     }
   }
   if (best === null) throw new RangeError("refitFinalists: no real finalist");
-  return { transform: makeTransform(range, best.dx, best.dy, best.iso, best), error: best.error };
+  return { transform: makeTransform(range, best.dx, best.dy, best.iso, best, size), error: best.error };
 }
 
 /** Centred sum of squares of an array, in f64. */
@@ -162,20 +172,20 @@ function centredSumSquares(x: ArrayLike<number>): number {
 }
 
 /** Largest Saa_c (f64) over all domains of the image: the A in ε (D11). */
-export function saaMaxOf(plane: Plane, stride: number): number {
-  const grid = domainGrid(plane.width, plane.height, stride);
+export function saaMaxOf(plane: Plane, stride: number, size: number = RANGE_SIZE): number {
+  const grid = domainGridFor(size, plane.width, plane.height, stride);
   let max = 0;
   for (let i = 0; i < domainCount(grid); i++) {
     const o = originOf(grid, i);
-    const v = centredSumSquares(shrunkDomain(plane, o.x, o.y));
+    const v = centredSumSquares(shrunkDomain(plane, o.x, o.y, size));
     if (v > max) max = v;
   }
   return max;
 }
 
 /** Sbb_c (f64) of the range block at (rx, ry): the B in ε (D11). */
-export function sbbCOf(plane: Plane, rx: number, ry: number): number {
-  return centredSumSquares(extractBlock(plane, rx, ry, RANGE_SIZE));
+export function sbbCOf(plane: Plane, rx: number, ry: number, size: number = RANGE_SIZE): number {
+  return centredSumSquares(extractBlock(plane, rx, ry, size));
 }
 
 /**
@@ -196,14 +206,18 @@ export interface DomainPool {
 }
 
 /** Build the pool once per image (the cost the per-block scan used to repeat). */
-export function buildPool(plane: Plane, params: EncodeParams = DEFAULT_ENCODE_PARAMS): DomainPool {
-  const grid = domainGrid(plane.width, plane.height, params.domainStride);
+export function buildPool(
+  plane: Plane,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  size: number = RANGE_SIZE,
+): DomainPool {
+  const grid = gridFor(plane, params, size);
   const count = domainCount(grid);
   const shrunk: Float32Array[] = [];
   const moments: { sa: number; saa: number }[] = [];
   for (let di = 0; di < count; di++) {
     const o = originOf(grid, di);
-    const s = shrunkDomain(plane, o.x, o.y);
+    const s = shrunkDomain(plane, o.x, o.y, size);
     shrunk.push(s);
     moments.push(domainMoments(s));
   }
@@ -211,9 +225,13 @@ export function buildPool(plane: Plane, params: EncodeParams = DEFAULT_ENCODE_PA
 }
 
 /** A lazy, memoised pool: built on the first call, reused afterwards. */
-export function lazyPool(plane: Plane, params: EncodeParams = DEFAULT_ENCODE_PARAMS): () => DomainPool {
+export function lazyPool(
+  plane: Plane,
+  params: EncodeParams = DEFAULT_ENCODE_PARAMS,
+  size: number = RANGE_SIZE,
+): () => DomainPool {
   let pool: DomainPool | null = null;
-  return () => (pool ??= buildPool(plane, params));
+  return () => (pool ??= buildPool(plane, params, size));
 }
 
 /**
@@ -227,17 +245,18 @@ export function exactScanBlock(
   rx: number,
   ry: number,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
-  getPool: () => DomainPool = lazyPool(plane, params),
+  getPool?: () => DomainPool,
+  size: number = RANGE_SIZE,
 ): ExactChoice {
-  const grid: DomainGrid = domainGrid(plane.width, plane.height, params.domainStride);
+  const grid: DomainGrid = gridFor(plane, params, size);
   const count = domainCount(grid);
   if (count === 0) throw new RangeError(`no domains fit: image ${plane.width}x${plane.height}`);
-  const b = extractBlock(plane, rx, ry, RANGE_SIZE);
+  const b = extractBlock(plane, rx, ry, size);
   const rm = rangeMoments(b);
-  const maps = ISOMETRIES.map((iso) => ({ iso, map: forwardMap(iso, RANGE_SIZE) }));
+  const maps = ISOMETRIES.map((iso) => ({ iso, map: forwardMap(iso, size) }));
   let bestError = Infinity;
   let best: ExactChoice | null = null;
-  const pool = getPool();
+  const pool = (getPool ?? lazyPool(plane, params, size))();
   for (let di = 0; di < count; di++) {
     const o = originOf(grid, di);
     const shrunk = pool.shrunk[di]!;
@@ -246,7 +265,7 @@ export function exactScanBlock(
       const r = fit(pairMoments(shrunk, map, b, rm, dm), params.quant);
       if (r.error < bestError) {
         bestError = r.error;
-        best = { transform: makeTransform({ rx, ry }, o.x, o.y, iso, r), error: r.error };
+        best = { transform: makeTransform({ rx, ry }, o.x, o.y, iso, r, size), error: r.error };
       }
     }
   }
@@ -270,14 +289,15 @@ export function resolveBlock(
   saaMax: number,
   params: EncodeParams = DEFAULT_ENCODE_PARAMS,
   getPool?: () => DomainPool,
+  size: number = RANGE_SIZE,
 ): ResolvedBlock {
   const real = finalists.filter((c) => c.key !== SENTINEL_KEY);
   if (real.length >= TOPK) {
     const est = real[TOPK - 1]!.err;
-    const { eps } = epsilonBound({ saaMax, sbbC: sbbCOf(plane, range.rx, range.ry), est }, params.quant);
+    const { eps } = epsilonBound({ saaMax, sbbC: sbbCOf(plane, range.rx, range.ry, size), est }, params.quant, size);
     if (isUnresolved(real, eps)) {
-      return { transform: exactScanBlock(plane, range.rx, range.ry, params, getPool).transform, unresolved: true };
+      return { transform: exactScanBlock(plane, range.rx, range.ry, params, getPool, size).transform, unresolved: true };
     }
   }
-  return { transform: refitFinalists(plane, range, real, params).transform, unresolved: false };
+  return { transform: refitFinalists(plane, range, real, params, size).transform, unresolved: false };
 }

@@ -1,0 +1,255 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Quadtree encoder (`src/core/quadtree.ts`, `src/core/encoder.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393098
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670399548
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670573513
+      }
+    ],
+    "2. Overlapped grids (`src/core/overlap.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393170
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670576456
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795671439739
+      }
+    ],
+    "3. Quality study and threshold choice (`studies/adaptive.ts`, decision 0008)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393236
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795671443487
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672378547
+      }
+    ],
+    "3a. Checkpoint: ensure `pnpm test` and `pnpm typecheck` pass; ask the user if questions arise.": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393326
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795680663631
+      }
+    ],
+    "4. Size-generic pure helpers (`src/gpu/layout.ts`, `buffers.ts`, `fitmirror.ts`, `refit.ts`, new `qtlayout.ts`, `qtdriver.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393385
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670577228
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795671439897
+      }
+    ],
+    "5. Search and stats shaders for sizes 16, 8, 4 (`search.wgsl`, `stats.wgsl`, `scripts/hooks/check-wgsl.mjs`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393441
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795671444366
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672378663
+      }
+    ],
+    "6. Make `encodeGpu` size-generic and add the dispatch cap (`src/gpu/encoder.ts`, `src/gpu/auto.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393502
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672383954
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672963663
+      }
+    ],
+    "7. GPU quadtree encoder and `encodeAuto` (`src/gpu/qtencoder.ts`, `src/gpu/auto.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393555
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672968570
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795673683560
+      }
+    ],
+    "8. Quadtree oracle on `/selftest` (`src/gpu/oracle.ts`, `src/app/selftest*.ts`, `selftest.spec.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393612
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795673687578
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795673949934
+      }
+    ],
+    "9. GPU overlapped decoder (`src/gpu/overlapdecoder.ts`, `overlaplayout.ts`, `decoder.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393674
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672384043
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795672964252
+      }
+    ],
+    "10. Overlapped decode oracle (`src/app/selftest*.ts`, `selftest.spec.ts`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393773
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795673953302
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795674130843
+      }
+    ],
+    "10a. Checkpoint: ensure `pnpm test`, `pnpm typecheck`, `pnpm shaders:check`, `pnpm build` and `pnpm test:gpu` pass; ask the user if questions arise.": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393840
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795680663902
+      }
+    ],
+    "11. Shader and host review": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393913
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795674136141
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795677674169
+      }
+    ],
+    "12. Measurements (`/selftest?bench=<photo>`, dev only, and `studies/results/adaptive.csv`)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670393975
+      },
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795677674957
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795679246632
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795680446586
+      }
+    ],
+    "13. Close-out and follow-ups (docs)": [
+      {
+        "executionId": "9b4be240-ba9e-4a83-8e47-c3fbd6ac9cb0",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795670394032
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795680450081
+      },
+      {
+        "executionId": "aa17b395-d234-44b6-9ff9-2a92264a795a",
+        "chatSessionId": "sess_5793d3e2-3422-4bcb-82a5-23877888d1b4",
+        "timestamp": 1795680658086
+      }
+    ]
+  }
+}

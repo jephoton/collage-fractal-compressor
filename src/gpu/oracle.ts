@@ -12,6 +12,7 @@ import type { Encoding, Transform } from "../core/encoder";
 import { DEFAULT_QUANT, dequantiseO, dequantiseS, type QuantParams } from "../core/fit";
 import { downsample2x, makePlane, type Plane } from "../core/image";
 import { forwardMap } from "../core/isometry";
+import { bestFitBlock, type QuadtreeParams } from "../core/quadtree";
 
 /** Relative tolerance on per-block error (seed §3). */
 export const ORACLE_REL_TOL = 1e-4;
@@ -188,4 +189,178 @@ export function checkInvariants(encoding: Encoding, plane: Plane): InvariantViol
     }
   });
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Quadtree oracle (adaptive-blocks spec, R10).
+// ---------------------------------------------------------------------------
+
+/** A block that is a leaf in one encoding and split in the other (a different leaf set). */
+export interface LeafSetDifference {
+  readonly rx: number;
+  readonly ry: number;
+  readonly size: number;
+  /** Which side kept the block as one leaf; the other side split it. */
+  readonly leafIn: "gpu" | "cpu";
+  /** CPU best-fit error of the block (grey squared), recomputed with `bestFitBlock`. */
+  readonly cpuErr: number;
+  /** Split threshold as an error: threshold^2 * size^2. */
+  readonly thresholdErr: number;
+  /** True when cpuErr lies within the oracle tolerance of the threshold (R10.2). */
+  readonly acceptedAtEdge: boolean;
+}
+
+export interface LeafComparison {
+  readonly rx: number;
+  readonly ry: number;
+  readonly size: number;
+  readonly gpuErr: number;
+  readonly cpuErr: number;
+}
+
+export interface QuadtreeComparison {
+  readonly ok: boolean;
+  readonly gpuLeaves: number;
+  readonly cpuLeaves: number;
+  /** GPU leaves per block size, e.g. { 16: 10, 8: 4, 4: 12 }. */
+  readonly leavesPerSize: Readonly<Record<number, number>>;
+  /** Leaves present in both encodings (same origin and size). */
+  readonly commonLeaves: number;
+  readonly worstRatio: number;
+  readonly absAllowanceBlocks: number;
+  /** Common leaves whose f64 error differs from the CPU's at all. */
+  readonly errorDifferingLeaves: number;
+  /** Every block whose leaf set differs, accepted or not (first one is the first in scan order). */
+  readonly setDifferences: LeafSetDifference[];
+  /** Common leaves over the bound (R10.3). */
+  readonly failures: LeafComparison[];
+  /** `checkInvariants` on the GPU encoding (R10.4). */
+  readonly invariants: InvariantViolation[];
+  /** Set when the encodings are not comparable (not a valid tiling, wrong size, ...). */
+  readonly mismatch?: string;
+}
+
+const leafKey = (rx: number, ry: number, size: number): string => `${rx},${ry},${size}`;
+
+/**
+ * Compare a GPU quadtree encoding with the CPU `encodeQuadtree` result.
+ *
+ * Walks the tree from every `maxRange` cell. Where both encodings keep a block
+ * as a leaf, the GPU error (f64, from the original pixels) must satisfy
+ * gpuErr <= cpuErr * (1 + rel) + abs. Where one encoding keeps a block and the
+ * other splits it, the difference is accepted only if the CPU best-fit error of
+ * that block lies within the tolerance of the split threshold (a block whose
+ * error sits on the threshold edge can fall either way); the sub-leaves of such
+ * a block are not compared. The GPU encoding must also pass `checkInvariants`.
+ */
+export function compareQuadtrees(
+  plane: Plane,
+  gpu: Encoding,
+  cpu: Encoding,
+  params: QuadtreeParams,
+  tol: OracleTolerance = DEFAULT_ORACLE_TOLERANCE,
+): QuadtreeComparison {
+  const g = gpu.transforms[0] ?? [];
+  const c = cpu.transforms[0] ?? [];
+  const gMap = new Map<string, Transform>();
+  const cMap = new Map<string, Transform>();
+  for (const t of g) gMap.set(leafKey(t.rx, t.ry, t.size), t);
+  for (const t of c) cMap.set(leafKey(t.rx, t.ry, t.size), t);
+  const leavesPerSize: Record<number, number> = {};
+  for (const t of g) leavesPerSize[t.size] = (leavesPerSize[t.size] ?? 0) + 1;
+
+  const invariants = checkInvariants(gpu, plane);
+  const setDifferences: LeafSetDifference[] = [];
+  const failures: LeafComparison[] = [];
+  let worst = 0;
+  let allowance = 0;
+  let differing = 0;
+  let common = 0;
+  let visitedG = 0;
+  let visitedC = 0;
+  let mismatch: string | undefined;
+
+  const thresholdErrOf = (size: number): number => params.splitThreshold * params.splitThreshold * size * size;
+
+  const walk = (rx: number, ry: number, size: number): void => {
+    if (mismatch) return;
+    const gt = gMap.get(leafKey(rx, ry, size));
+    const ct = cMap.get(leafKey(rx, ry, size));
+    if (gt && ct) {
+      common++;
+      visitedG++;
+      visitedC++;
+      const gpuErr = transformError(plane, gt, gpu.params.quant);
+      const cpuErr = transformError(plane, ct, cpu.params.quant);
+      const bound = cpuErr * (1 + tol.rel);
+      const ok = gpuErr <= bound + tol.abs;
+      const ratio = cpuErr === 0 ? (gpuErr === 0 ? 1 : Infinity) : gpuErr / cpuErr;
+      if (ratio > worst) worst = ratio;
+      if (ok && gpuErr > bound) allowance++;
+      if (gpuErr !== cpuErr) differing++;
+      if (!ok) failures.push({ rx, ry, size, gpuErr, cpuErr });
+      return;
+    }
+    if (gt || ct) {
+      // One side keeps the block, the other splits it: a split-decision difference.
+      if (gt) visitedG++;
+      else visitedC++;
+      const best = bestFitBlock(plane, rx, ry, size, params);
+      const cpuErr = transformError(plane, best, cpu.params.quant);
+      const thresholdErr = thresholdErrOf(size);
+      const edge = Number.isFinite(thresholdErr) && Math.abs(cpuErr - thresholdErr) <= thresholdErr * tol.rel + tol.abs;
+      setDifferences.push({ rx, ry, size, leafIn: gt ? "gpu" : "cpu", cpuErr, thresholdErr, acceptedAtEdge: edge });
+      // The other side's sub-leaves are counted as visited by the tiling check below.
+      const other = gt ? cMap : gMap;
+      const half = size / 2;
+      const countSub = (x: number, y: number, s: number): number => {
+        if (other.has(leafKey(x, y, s))) return 1;
+        if (s <= 1) return 0;
+        const h = s / 2;
+        return countSub(x, y, h) + countSub(x + h, y, h) + countSub(x, y + h, h) + countSub(x + h, y + h, h);
+      };
+      const n = size > params.minRange ? countSub(rx, ry, size) - (other.has(leafKey(rx, ry, size)) ? 1 : 0) : 0;
+      if (gt) visitedC += n;
+      else visitedG += n;
+      if (size <= params.minRange || half < params.minRange) {
+        mismatch = `block (${rx},${ry},${size}) is a leaf in one encoding and missing below minRange in the other`;
+      }
+      return;
+    }
+    if (size <= params.minRange) {
+      mismatch = `block (${rx},${ry},${size}) is covered by no leaf in either encoding`;
+      return;
+    }
+    const h = size / 2;
+    walk(rx, ry, h);
+    walk(rx + h, ry, h);
+    walk(rx, ry + h, h);
+    walk(rx + h, ry + h, h);
+  };
+
+  if (gpu.width !== plane.width || gpu.height !== plane.height) mismatch = "GPU encoding size differs from the plane";
+  else if (cpu.width !== plane.width || cpu.height !== plane.height) mismatch = "CPU encoding size differs from the plane";
+  else {
+    for (let y = 0; y < plane.height && !mismatch; y += params.maxRange) {
+      for (let x = 0; x < plane.width && !mismatch; x += params.maxRange) walk(x, y, params.maxRange);
+    }
+  }
+  if (!mismatch && visitedG !== g.length) mismatch = `GPU leaves do not tile the image (${visitedG} reached of ${g.length})`;
+  if (!mismatch && visitedC !== c.length) mismatch = `CPU leaves do not tile the image (${visitedC} reached of ${c.length})`;
+
+  const rejectedSets = setDifferences.filter((d) => !d.acceptedAtEdge);
+  return {
+    ok: !mismatch && failures.length === 0 && rejectedSets.length === 0 && invariants.length === 0,
+    gpuLeaves: g.length,
+    cpuLeaves: c.length,
+    leavesPerSize,
+    commonLeaves: common,
+    worstRatio: worst,
+    absAllowanceBlocks: allowance,
+    errorDifferingLeaves: differing,
+    setDifferences,
+    failures,
+    invariants,
+    ...(mismatch ? { mismatch } : {}),
+  };
 }
