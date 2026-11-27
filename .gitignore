@@ -39,3 +39,6 @@ Thumbs.db
 
 # Playwright MCP output
 .playwright-mcp/
+
+# semantic_reviewer reports (kept locally as evidence for the Kiro write-up, not committed)
+semantic-review/
