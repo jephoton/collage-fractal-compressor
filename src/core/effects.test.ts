@@ -659,3 +659,81 @@ describe("dreamRange and controlsFor", () => {
     expect([dream!.min, dream!.max]).toEqual([...dreamRange(flags)]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// product-ui task 2b.1 (R4b.1, R4b.2; design D11): the kaleidoscope amount.
+// ---------------------------------------------------------------------------
+
+describe("composeIsos with a kaleidoscope amount", () => {
+  const encArb = fc.record({
+    w: fc.constantFrom(16, 32, 48),
+    h: fc.constantFrom(16, 32),
+    seed: fc.integer({ min: 0, max: 0x7fffffff }),
+  });
+  const switched = (ts: readonly RealTransform[], isos: Uint8Array, e: Isometry): Set<number> => {
+    const out = new Set<number>();
+    ts.forEach((t, i) => {
+      if (isos[i] === compose(e, t.iso) && isos[i] !== t.iso) out.add(i);
+    });
+    return out;
+  };
+
+  // Feature: product-ui, Property 7: kaleidoscope amount spreads monotonically
+  // **Validates: Requirements 4b.1, 4b.2**
+  it("[P] Property 7: nested sets of floor(alpha * N) blocks; 0 keeps the encoding; 1 and omitted switch all", () => {
+    fc.assert(
+      fc.property(
+        encArb,
+        fc.integer({ min: 1, max: 7 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        ({ w, h, seed }, e, a, b) => {
+          const ts = toRealTransforms(syntheticEncoding(w, h, seed, { forceMixed: true }));
+          const N = ts.length;
+          const lo = Math.min(a, b);
+          const hi = Math.max(a, b);
+          const base = { ...DEFAULT_SETTINGS, kaleidoscope: e as Isometry };
+          const isosLo = composeIsos(ts, { ...base, kaleidoscopeAmount: lo });
+          // Each block is either its encoded iso or compose(e, iso).
+          ts.forEach((t, i) => expect([t.iso, compose(e as Isometry, t.iso)]).toContain(isosLo[i]));
+          // Exact set and count: with identity isos and rot180 (e = 2), "switched" means iso 2.
+          const flat = ts.map((t) => ({ ...t, iso: 0 as Isometry }));
+          const rot = { ...DEFAULT_SETTINGS, kaleidoscope: 2 as Isometry };
+          const L = switched(flat, composeIsos(flat, { ...rot, kaleidoscopeAmount: lo }), 2);
+          const H = switched(flat, composeIsos(flat, { ...rot, kaleidoscopeAmount: hi }), 2);
+          // floor(alpha * N), with a 1e-9 guard so (N - 1) / N * N counts N - 1 despite rounding
+          expect(L.size).toBe(Math.floor(lo * N + 1e-9));
+          expect(H.size).toBe(Math.floor(hi * N + 1e-9));
+          for (const i of L) expect(H.has(i)).toBe(true);
+          // The switched set does not depend on which symmetry is chosen.
+          ts.forEach((t, i) => {
+            if (L.has(i)) expect(isosLo[i]).toBe(compose(e as Isometry, t.iso));
+            else expect(isosLo[i]).toBe(t.iso);
+          });
+          expect(Array.from(composeIsos(ts, { ...base, kaleidoscopeAmount: 0 }))).toEqual(ts.map((t) => t.iso));
+          const all = Array.from(composeIsos(ts, { ...base, kaleidoscopeAmount: 1 }));
+          expect(all).toEqual(ts.map((t) => compose(e as Isometry, t.iso)));
+          expect(Array.from(composeIsos(ts, base))).toEqual(all); // omitted amount = 1
+          expect(Array.from(composeIsos(ts, { ...base, kaleidoscopeAmount: lo }))).toEqual(Array.from(isosLo)); // deterministic
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("boundary values of alpha: 0, one block, N - 1 blocks, 1", () => {
+    const ts = toRealTransforms(syntheticEncoding(48, 32, 9, { forceMixed: true })).map((t) => ({ ...t, iso: 0 as Isometry }));
+    const N = ts.length;
+    for (const [alpha, want] of [[0, 0], [1 / N, 1], [(N - 1) / N, N - 1], [1, N]] as const) {
+      const isos = composeIsos(ts, { ...DEFAULT_SETTINGS, kaleidoscope: 2, kaleidoscopeAmount: alpha });
+      expect(Array.from(isos).filter((v) => v === 2).length, `alpha ${alpha}`).toBe(want);
+    }
+  });
+
+  it("rejects an amount outside [0, 1]", () => {
+    const ts = toRealTransforms(syntheticEncoding(16, 16, 1));
+    expect(() => composeIsos(ts, { ...DEFAULT_SETTINGS, kaleidoscope: 4, kaleidoscopeAmount: 1.01 })).toThrow(RangeError);
+    expect(() => composeIsos(ts, { ...DEFAULT_SETTINGS, kaleidoscope: 4, kaleidoscopeAmount: -0.01 })).toThrow(RangeError);
+    expect(() => composeIsos(ts, { ...DEFAULT_SETTINGS, kaleidoscope: 4, kaleidoscopeAmount: Number.NaN })).toThrow(RangeError);
+  });
+});

@@ -100,6 +100,11 @@ export interface EffectSettings {
   readonly negative: number;
   /** Extra isometry composed onto every block; 0 = off. */
   readonly kaleidoscope: Isometry;
+  /**
+   * Fraction of blocks that use the kaleidoscope isometry, in [0, 1] (product-ui D11). Blocks
+   * switch in a fixed seeded order, so the effect spreads as the amount grows. Default 1 (all).
+   */
+  readonly kaleidoscopeAmount?: number;
   readonly shimmer: ShimmerSettings;
 }
 
@@ -119,6 +124,10 @@ function validateSettings(s: EffectSettings): void {
   }
   if (!Number.isInteger(s.kaleidoscope) || s.kaleidoscope < 0 || s.kaleidoscope > 7) {
     throw new RangeError(`kaleidoscope must be an integer in [0, 7], got ${s.kaleidoscope}`);
+  }
+  const amount = s.kaleidoscopeAmount ?? 1;
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1) {
+    throw new RangeError(`kaleidoscopeAmount must be finite and in [0, 1], got ${s.kaleidoscopeAmount}`);
   }
   const m = s.shimmer;
   if (!Number.isFinite(m.amplitude) || m.amplitude < 0 || m.amplitude > 1) {
@@ -175,9 +184,48 @@ export function composeIsos(
 ): Uint8Array {
   validateSettings(settings);
   const e = enabled.kaleidoscope ? settings.kaleidoscope : 0;
-  const out = new Uint8Array(ts.length);
-  for (let i = 0; i < ts.length; i++) out[i] = compose(e, ts[i]!.iso);
+  const n = ts.length;
+  const out = new Uint8Array(n);
+  // Amount alpha (product-ui D11): block i switches when its seeded rank is below floor(alpha * N),
+  // so raising alpha only adds blocks. The 1e-9 guard keeps (N - 1) / N * N from rounding down.
+  const amount = settings.kaleidoscopeAmount ?? 1;
+  const count = Math.floor(amount * n + 1e-9);
+  const rank = count >= n ? null : blockRank(n);
+  for (let i = 0; i < n; i++) {
+    const iso = ts[i]!.iso;
+    out[i] = rank === null || rank[i]! < count ? compose(e, iso) : iso;
+  }
   return out;
+}
+
+/** Seed of the kaleidoscope spreading order; fixed so every device spreads the same way. */
+const KALEIDOSCOPE_SEED = 0x6b616c65;
+const rankCache = new Map<number, Uint32Array>();
+
+/** rank[i] = position of block i in a seeded random order of 0..n-1 (Fisher-Yates, mulberry32). */
+function blockRank(n: number): Uint32Array {
+  let r = rankCache.get(n);
+  if (r) return r;
+  const order = Uint32Array.from({ length: n }, (_, i) => i);
+  let a = KALEIDOSCOPE_SEED >>> 0;
+  const rnd = (): number => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = order[i]!;
+    order[i] = order[j]!;
+    order[j] = tmp;
+  }
+  r = new Uint32Array(n);
+  for (let k = 0; k < n; k++) r[order[k]!] = k;
+  if (rankCache.size > 16) rankCache.clear();
+  rankCache.set(n, r);
+  return r;
 }
 
 /** Range of the dream control's lambda: abstraction off removes the negative half, dream off the positive. */
