@@ -19,6 +19,7 @@ import { clamp255, downsample2x, makePlane, rgbToYCbCr, type Plane } from "../co
 import { dequantiseO, dequantiseS, fit, momentsOf } from "../core/fit";
 import { applyMap, forwardMap, ISOMETRIES, type Isometry } from "../core/isometry";
 import { localVariance, psnr } from "../core/metrics";
+import { pumpkinPlane } from "./pumpkin";
 
 declare global {
   interface Window {
@@ -148,40 +149,6 @@ async function loadLuma(name: string): Promise<Plane> {
     data[i] = Math.round(rgbToYCbCr({ r: rgba[4 * i]!, g: rgba[4 * i + 1]!, b: rgba[4 * i + 2]! }).y);
   }
   return makePlane(c.width, c.height, data);
-}
-
-/** A jack-o'-lantern drawn procedurally, as a luma plane (the "any start image"). */
-function pumpkinPlane(n: number): Plane {
-  const c = document.createElement("canvas");
-  c.width = n;
-  c.height = n;
-  const g = c.getContext("2d", { willReadFrequently: true })!;
-  g.fillStyle = "#1b1b2a";
-  g.fillRect(0, 0, n, n);
-  const cx = n / 2, cy = n * 0.56;
-  for (const [dx, rx, col] of [[-0.22, 0.2, "#c85f12"], [0.22, 0.2, "#c85f12"], [-0.1, 0.22, "#e8751a"], [0.1, 0.22, "#e8751a"], [0, 0.2, "#f08a24"]] as const) {
-    g.fillStyle = col;
-    g.beginPath();
-    g.ellipse(cx + dx * n, cy, rx * n, 0.3 * n, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = "#3d6b2a";
-  g.fillRect(cx - 0.03 * n, cy - 0.4 * n, 0.06 * n, 0.14 * n);
-  g.fillStyle = "#1b1b2a";
-  const tri = (pts: number[]) => {
-    g.beginPath();
-    g.moveTo(pts[0]! * n, pts[1]! * n);
-    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i]! * n, pts[i + 1]! * n);
-    g.closePath();
-    g.fill();
-  };
-  tri([0.32, 0.5, 0.42, 0.5, 0.37, 0.4]);
-  tri([0.58, 0.5, 0.68, 0.5, 0.63, 0.4]);
-  tri([0.3, 0.64, 0.7, 0.64, 0.62, 0.74, 0.5, 0.68, 0.38, 0.74]);
-  const rgba = g.getImageData(0, 0, n, n).data;
-  const data = new Float32Array(n * n);
-  for (let i = 0; i < data.length; i++) data[i] = rgbToYCbCr({ r: rgba[4 * i]!, g: rgba[4 * i + 1]!, b: rgba[4 * i + 2]! }).y;
-  return makePlane(n, n, data);
 }
 
 /** Cividis, approximated by 5 stops of matplotlib's map (perceptually uniform, colour-blind safe). */
