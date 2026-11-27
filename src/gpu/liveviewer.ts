@@ -37,10 +37,10 @@ import {
   type EffectSettings,
 } from "../core/effects";
 import type { Plane } from "../core/image";
-import type { Isometry } from "../core/isometry";
 import { chooseIterations, FRAME_BUDGET_MS, M_MAX, M_MIN, schedulerNext, type SchedulerState } from "../core/pacer";
 import { toRealTransforms, type RealTransform } from "../core/realdecode";
-import { advanceClock, needsAnimation } from "../core/shimmer";
+import { animateSettings, needsFrames, NO_ANIMATION, type AnimationSpec } from "../core/animate";
+import { advanceClock } from "../core/shimmer";
 import { BASE_ZOOM, clampView, scaleLevelFor, toZ64, viewOrigin, type View } from "../core/viewport";
 import { createGpuDecoder, type GpuDecoder } from "./decoder";
 import { withErrorScopes, type GpuFailure, type GpuSuccess, type ScopedResult } from "./device";
@@ -96,8 +96,8 @@ interface PlaneRig {
   readonly isChroma: boolean;
   /** 0 for luma, 1 for a half-size chroma plane (ladder CHROMA SHIFT). */
   readonly shift: 0 | 1;
-  /** Effective kaleidoscope isometry currently written to the decoder. */
-  iso: number;
+  /** Key of the kaleidoscope state written to the decoder: "0" (encoded isos) or "e:count". */
+  isoKey: string;
   /** Chroma only: key of the effective s/o inputs last written (neutral at the start). */
   lastKey: string;
 }
@@ -111,6 +111,7 @@ const NEUTRAL_KEY = chromaKey(DEFAULT_SETTINGS, EFFECTS_ENABLED, 0);
 
 export class LiveViewer {
   private settings: EffectSettings = DEFAULT_SETTINGS;
+  private anim: AnimationSpec = NO_ANIMATION;
   private view: View = { zoom: BASE_ZOOM, cx: 0, cy: 0 };
   private reducedMotion = false;
   private sched: SchedulerState = { dirty: true, settleLeft: 0 };
@@ -175,7 +176,7 @@ export class LiveViewer {
         sMax: encoding.params.quant.sMax,
         isChroma,
         shift: isChroma ? 1 : 0,
-        iso: 0,
+        isoKey: "0",
         lastKey: NEUTRAL_KEY,
       },
     };
@@ -253,17 +254,30 @@ export class LiveViewer {
   setReducedMotion(r: boolean): void { this.reducedMotion = r; this.markDirty(); }
   /** Which effects also apply to the chroma planes (colour only; ignored for a grey viewer). */
   setChromaSwitches(s: ChromaSwitches): void { this.switches = s; this.markDirty(); }
+  /** Which effects animate over time and how fast (product-ui D11); default nothing. */
+  setAnimation(a: AnimationSpec): void { this.anim = a; this.markDirty(); }
   /** Move the shimmer clock by `sec` under reduced motion (R7.3); ignored otherwise. */
   stepClock(sec: number): void { this.pendingStepSec += sec; this.markDirty(); }
 
-  private animating(): boolean {
-    const shimmerOn = this.flags.shimmer && this.settings.shimmer.on;
-    return needsAnimation({ shimmer: { on: shimmerOn } }, this.reducedMotion);
+  /** The animation with disabled effects masked out (a disabled effect never animates). */
+  private activeAnimation(): AnimationSpec {
+    const a = this.anim;
+    return {
+      dream: a.dream && this.flags.dream,
+      negative: a.negative && this.flags.negative,
+      kaleidoscope: a.kaleidoscope && this.flags.kaleidoscope,
+      hz: a.hz,
+    };
   }
 
-  /** The settings a rig composes with: the user's for luma, the chroma-filtered ones for Cb and Cr. */
-  private settingsFor(rig: PlaneRig): EffectSettings {
-    return rig.isChroma ? chromaSettings(this.settings, this.switches) : this.settings;
+  private animating(): boolean {
+    const shimmerOn = this.flags.shimmer && this.settings.shimmer.on;
+    return needsFrames({ shimmer: { on: shimmerOn } }, this.activeAnimation(), this.reducedMotion);
+  }
+
+  /** The settings a rig composes with this frame: animated, then chroma-filtered for Cb and Cr. */
+  private settingsFor(rig: PlaneRig, effective: EffectSettings): EffectSettings {
+    return rig.isChroma ? chromaSettings(effective, this.switches) : effective;
   }
 
   async frame(nowMs: number): Promise<FrameReport> {
@@ -304,14 +318,16 @@ export class LiveViewer {
       return { ...idle, failure };
     };
 
+    // Effective settings of this frame: the user's, with animated values moved along their waves.
+    const effective = animateSettings(this.settings, this.activeAnimation(), this.timeSec);
     if (inputChanged || animating) {
       for (const rig of this.rigs) {
         if (!rig.isChroma) {
-          rig.decoder.updateSO(composeSO(rig.ts, rig.means, this.settings, this.timeSec, rig.sMax, this.flags));
+          rig.decoder.updateSO(composeSO(rig.ts, rig.means, effective, this.timeSec, rig.sMax, this.flags));
           continue;
         }
         // Chroma: only rewrite s/o when the effective (switch-filtered) inputs changed (R3.3).
-        const cs = chromaSettings(this.settings, this.switches);
+        const cs = chromaSettings(effective, this.switches);
         const key = chromaKey(cs, this.flags, this.timeSec);
         if (key !== rig.lastKey) {
           rig.decoder.updateSO(composeSO(rig.ts, rig.means, cs, this.timeSec, rig.sMax, this.flags));
@@ -320,12 +336,17 @@ export class LiveViewer {
       }
     }
     for (const rig of this.rigs) {
-      const s = this.settingsFor(rig);
+      const s = this.settingsFor(rig, effective);
       const e = this.flags.kaleidoscope ? s.kaleidoscope : 0;
-      if (e !== rig.iso) {
-        const isos = composeIsos(rig.ts, s, this.flags);
-        rig.decoder.updateTransforms(rig.ts.map((t, i) => ({ ...t, iso: isos[i] as Isometry })));
-        rig.iso = e;
+      // Key of the switched set: the symmetry and how many blocks use it (amount, D11). The isometry
+      // words are rewritten only when that set changes, not on every animated frame.
+      const switchedCount = e === 0 ? 0 : Math.floor((s.kaleidoscopeAmount ?? 1) * rig.ts.length + 1e-9);
+      const key = e === 0 || switchedCount === 0 ? "0" : `${e}:${switchedCount}`;
+      if (key !== rig.isoKey) {
+        // Only the iso words change: `updateIsos` patches them in the packed buffer (no geometry
+        // check, validation or new objects), which an animated amount needs on most frames.
+        rig.decoder.updateIsos(composeIsos(rig.ts, s, this.flags));
+        rig.isoKey = key;
       }
     }
 

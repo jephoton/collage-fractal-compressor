@@ -360,6 +360,10 @@ describe("LiveViewer kaleidoscope", () => {
     const t = writesTo(m, "decode-transforms");
     expect(t).toHaveLength(1);
     expect((t[0]!.data as Uint32Array).byteLength).toBe(ts.length * 24);
+    // The written iso words are the composed isometries (now via updateIsos).
+    const words = t[0]!.data as Uint32Array;
+    const isos = effects.composeIsos(ts, { ...DEFAULT_SETTINGS, kaleidoscope: 4 });
+    for (let i = 0; i < ts.length; i++) expect(words[6 * i + 5], `block ${i}`).toBe(isos[i]);
     // No range map rebuild, no image rewrite (warm start), no new buffers, modules or pipelines.
     expect(writesTo(m, "decode-rangeMap")).toHaveLength(0);
     expect(writesTo(m, "decode-imageA")).toHaveLength(0);
@@ -724,5 +728,93 @@ describe("LiveViewer colour frames", () => {
       LiveViewer.create(f.gpu, { encoding: enc, photo: colourPlanes.y, canvas: f.canvas, format: "bgra8unorm", colour: { cb, cr: { encoding: crEnc, plane: colourPlanes.cr } } });
     await expect(bad({ encoding: cbEnc, plane: colourPlanes.y })).rejects.toBeInstanceOf(RangeError); // plane 32 x 32
     await expect(bad({ encoding: enc, plane: colourPlanes.cb })).rejects.toBeInstanceOf(RangeError); // encoding 32 x 32
+  });
+});
+
+// ---------------------------------------------------------------------------
+// product-ui task 2b.3 (R4b.5, R4b.8; design D11): animated effects in the live viewer.
+// ---------------------------------------------------------------------------
+
+import { animateSettings, NO_ANIMATION } from "../core/animate";
+
+describe("LiveViewer animation", () => {
+  const dreamSet: EffectSettings = { ...DEFAULT_SETTINGS, lambda: 0.8 };
+
+  it("an animated dream keeps frames coming without input and writes s/o from animateSettings each frame", async () => {
+    const m = await make();
+    m.viewer.setSettings(dreamSet);
+    m.viewer.setAnimation({ ...NO_ANIMATION, dream: true, hz: 0.5 });
+    for (let i = 0; i < SETTLE_FRAMES + 2; i++) await tick(m, 16);
+    clearLogs(m);
+    const r = await tick(m, 100);
+    expect(r.worked).toBe(true);
+    const so = writesTo(m, "decode-so");
+    expect(so).toHaveLength(1);
+    const want = effects.composeSO(ts, means, animateSettings(dreamSet, { ...NO_ANIMATION, dream: true, hz: 0.5 }, r.timeSec), r.timeSec, sMax);
+    expect(Array.from(so[0]!.data as Float32Array)).toEqual(Array.from(want));
+  });
+
+  it("an animated kaleidoscope amount rewrites the transforms only when the switched set changes, and allocates nothing", async () => {
+    const m = await make();
+    m.viewer.setSettings({ ...DEFAULT_SETTINGS, kaleidoscope: 4 });
+    m.viewer.setAnimation({ ...NO_ANIMATION, kaleidoscope: true, hz: 0.02 });
+    await tick(m, 16);
+    const before = { buffers: m.log.buffers, modules: m.log.shaderModules, pipelines: m.log.pipelines };
+    // 1 ms steps at 0.02 Hz barely move the amount: most frames switch no block.
+    clearLogs(m);
+    let frames = 0;
+    for (let i = 0; i < 20; i++) {
+      const r = await tick(m, 1);
+      if (r.worked) frames++;
+    }
+    const writes = writesTo(m, "decode-transforms").length;
+    expect(frames).toBe(20);
+    expect(writes).toBeLessThan(frames);
+    // A big jump in time does switch blocks: one write for that frame.
+    clearLogs(m);
+    await tick(m, 100);
+    for (let i = 0; i < 10; i++) await tick(m, 100);
+    expect(writesTo(m, "decode-transforms").length).toBeGreaterThanOrEqual(1);
+    expect(writesTo(m, "decode-transforms").length).toBeLessThanOrEqual(11);
+    expect({ buffers: m.log.buffers, modules: m.log.shaderModules, pipelines: m.log.pipelines }).toEqual(before);
+  });
+
+  it("under reduced motion the animation does not advance by itself; stepClock moves it", async () => {
+    const m = await make();
+    m.viewer.setReducedMotion(true);
+    m.viewer.setSettings(dreamSet);
+    m.viewer.setAnimation({ ...NO_ANIMATION, dream: true, hz: 0.5 });
+    await drain(m);
+    clearLogs(m);
+    expect((await tick(m, 500)).worked).toBe(false);
+    m.viewer.stepClock(0.5);
+    const r = await tick(m, 500);
+    expect(r.worked).toBe(true);
+    expect(r.timeSec).toBeCloseTo(0.5, 9);
+    const so = writesTo(m, "decode-so");
+    const want = effects.composeSO(ts, means, animateSettings(dreamSet, { ...NO_ANIMATION, dream: true, hz: 0.5 }, 0.5), 0.5, sMax);
+    expect(Array.from(so[0]!.data as Float32Array)).toEqual(Array.from(want));
+  });
+
+  it("with nothing animated and shimmer off the viewer idles after settling (unchanged behaviour)", async () => {
+    const m = await make();
+    m.viewer.setAnimation(NO_ANIMATION);
+    m.viewer.setSettings(dreamSet);
+    await drain(m);
+    clearLogs(m);
+    expect((await tick(m)).worked).toBe(false);
+  });
+
+  it("colour: an animated dream with the default switches still rewrites Y only", async () => {
+    const m = await makeColour();
+    m.viewer.setSettings(dreamSet);
+    m.viewer.setAnimation({ ...NO_ANIMATION, dream: true, hz: 0.5 });
+    for (let i = 0; i < 3; i++) await tick(m, 50);
+    clearLogs(m);
+    await tick(m, 50);
+    const [soY, soCb, soCr] = planeBuffers(m, "decode-so") as [FakeBuffer, FakeBuffer, FakeBuffer];
+    expect(writesOf(m, soY)).toHaveLength(1);
+    expect(writesOf(m, soCb)).toHaveLength(0);
+    expect(writesOf(m, soCr)).toHaveLength(0);
   });
 });
