@@ -1,15 +1,17 @@
 # Architecture: Collage
 
-**Zoom into any photo and see where every new pixel came from.** Fractal image
-coding revived with WebGPU, for the Kiroween 2026 Resurrection category.
+**Drop in any photo and watch it dream, live, with no AI model** (decision 0005;
+the earlier provenance tagline is superseded). Fractal image coding revived with
+WebGPU, for the Kiroween 2026 Resurrection category.
 Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
 [0001](decisions/0001-choose-fractal-webgpu.md),
 [0002](decisions/0002-single-focus-transparent-zoom.md),
 [0004](decisions/0004-gpu-encoder-precision.md),
-[0008](decisions/0008-adaptive-block-parameters.md) (adaptive blocks, Proposed),
-[0009](decisions/0009-scale-ladder-zoom.md) (scale-ladder zoom, Proposed),
-[0010](decisions/0010-filter-check-on-adaptive-encoder.md) (filter check, Proposed),
-[0011](decisions/0011-colour-planes-and-chroma-switches.md) (colour, Proposed).
+[0008](decisions/0008-adaptive-block-parameters.md) (adaptive blocks),
+[0009](decisions/0009-scale-ladder-zoom.md) (scale-ladder zoom),
+[0010](decisions/0010-filter-check-on-adaptive-encoder.md) (filter check),
+[0011](decisions/0011-colour-planes-and-chroma-switches.md) (colour),
+[0012](decisions/0012-product-effects-and-animation.md) (product effects and animation, Accepted).
 
 ## Components and boundaries
 
@@ -22,7 +24,10 @@ src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check
             (clock), viewport (zoom and pan maths), ladder (reference for the
             scale ladder, with the chroma `shift`), colour (4:2:0 planes, size
             rule, chroma switches, `colourWindow` reference), pacer (scheduler, iteration count), inspect (block
-            under a pixel), provenance, confidence, metrics
+            under a pixel), photoprep (product sizing: long side 512 GPU / 128
+            CPU, multiples of 32), animate (effects over time, decision 0012),
+            iterate (drawer iterates from a start image, grey and colour),
+            provenance, confidence, metrics
             realdecode (real-valued per-pixel decode reference, equal to
             decoder on dequantised codes; decision 0006), synthetic (seeded
             mixed-block-size encodings for tests)
@@ -30,7 +35,9 @@ src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
             device (adapter, limits, errors), layout (domain grid, dispatch
             plan), buffers (limits, packing), candidate (order, top-4 merge),
             fitmirror (f32/f64 fit mirror, ε bound), refit (host exact refit,
-            completeness check), oracle (GPU vs CPU check), auto (GPU with CPU
+            completeness check; step generators that pause every 64 domains),
+            hostloop (`drainYielding`, `mapYieldingSteps`, abortable turns:
+            the encoders' host phase gives the browser a turn), oracle (GPU vs CPU check), auto (GPU with CPU
             fallback), encoder (passes and readback), decodelayout (range
             map, packing, isometry coordinates, limits, capture plan),
             ladderlayout, ladder (`LadderView`: scale-ladder window of the
@@ -47,10 +54,15 @@ src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
             shaders/ (downsample, stats, search, blend, decode; stats and
             search are generic over block size 4/8/16; decode.wgsl body is
             author-owned)
-src/app/    the product UI, the /selftest page (selftest-quadtree,
-            selftest-overlap, selftest-ladder, dev-only selftest-bench and
-            selftest-live) and the /viewer development page (live effects,
-            zoom, block inspector; not the product UI)
+src/app/    the product at / (index.html + product/: state (pure reducer),
+            main (commands, wiring, window.__product), encodejob (GPU job,
+            abortable; CPU job in encode.worker), input (decode, prepare),
+            liveview (GPU and CPU live views), drawer ("How it works"),
+            config, product.css with design tokens), pumpkin (drawer and
+            explainer start image), the /selftest page (selftest-quadtree,
+            selftest-overlap, selftest-ladder, selftest-drawer, dev-only
+            selftest-bench and selftest-live), /explainer, and the /viewer
+            development page (live effects, zoom, block inspector)
 studies/    the confidence study and the adaptive-blocks study (scripts, CSV results)
 test-images/  licence-checked images + SOURCES.md
 ```
@@ -108,8 +120,14 @@ Verified:
   `studies/results/confidence.csv` and prints the summary (~30 s for 8 images)
 
 - `pnpm dev`: Vite dev server (used by Playwright's `webServer`)
-- `pnpm test` currently: 54 files, 664 passed, 20 skipped (verified at the
-  colour close-out; `testTimeout` is 30 s in `vite.config.ts`)
+- `pnpm test` currently: 63 files, 759 passed, 20 skipped (verified after the
+  product GPU-loss and low-item fixes with `pnpm exec vitest run`, which is more reliable than
+  piping `pnpm test` in PowerShell; `testTimeout` is 30 s in `vite.config.ts`)
+- `/` (with `pnpm dev`, or `pnpm build` then any static server): the product page.
+  Test hooks `?forceFallback=<code>` (CPU path) and `?forceLoss=1` (device lost
+  after the first frame); page contract in the header of `src/app/product.spec.ts`
+  (test ids include `rejected`, `rejected-message`, `rejected-next`,
+  `rejected-dismiss` and `iter-note`)
 - `pnpm study:colour`: colour zoom-2 quality against bicubic on four
   `test-images/colour/` crops (seconds); writes `studies/results/colour.csv`
 - `python scripts/make_colour_crops.py`: rebuilds `test-images/colour/` from
@@ -125,15 +143,20 @@ Verified:
   effect controls, zoom to 1024×, shimmer and a block inspector
 - `pnpm study:adaptive`: quadtree and overlap quality study (CPU); writes
   `studies/results/adaptive.csv` (minutes; overlap rows are the slow part)
-- `pnpm build`: verified at the adaptive-blocks close-out (builds `index.html` and
-  `selftest.html`; prints a Vite `INEFFECTIVE_DYNAMIC_IMPORT` warning for
-  `src/gpu/encoder.ts`, imported both statically and dynamically; harmless)
+- `pnpm build`: verified at the product-ui close-out (builds `index.html` (the
+  product), `selftest.html`, `viewer.html`, `explainer.html` and the
+  `encode.worker` chunk)
 - `pnpm shaders:check`: naga 30.0.2 validates `blend.wgsl`, `decode.wgsl`,
   `downsample.wgsl`, `ladder.wgsl`, `present.wgsl`, and `search.wgsl` and
   `stats.wgsl` each at RANGE 4, 8 and 16 (11 checks, 7 shader files)
-- `pnpm test:gpu` now also runs the ladder and colour `/selftest` cases and the
-  `/viewer` smoke tests, grey and colour (16 Playwright tests, about 1 min at the
-  colour close-out). Earlier
+- `pnpm test:gpu` after the product low-item fixes: 43 Playwright tests (about
+  3 min), including the 27 product tests in `src/app/product.spec.ts` (flow,
+  fallback, cancel, device loss during encode, live view and drawer, rejected
+  input, slow startup, keyboard, reduced motion, axe) and the drawer `/selftest`
+  cases. Stop any running `pnpm dev` first (the config starts its own). It
+  previously also gained the ladder and colour `/selftest` cases and the
+  `/viewer` smoke tests, grey and colour (16 Playwright tests at the colour
+  close-out). Earlier
   description: Playwright, headed Chrome with WebGPU, runs the 42 encoder
   `/selftest` cases, the 13 decode cases (GPU vs `decodeReal`, tolerance 1 grey
   level), the 26 quadtree cases (GPU vs CPU `encodeQuadtree`), the 4 overlap decode

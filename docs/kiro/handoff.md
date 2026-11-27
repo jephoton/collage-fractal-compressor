@@ -72,7 +72,14 @@ judge kaleidoscope order and shimmer amplitude by eye on `/viewer` (Q3, Q4).
 **`colour`:** complete (M6b), no author tasks. Three-plane 4:2:0 colour on the GPU and the
 CPU path, chroma switches on `/viewer`, colour oracle on `/selftest`, `pnpm study:colour`.
 Decision 0011 is Proposed: the author accepts it and decides by eye whether kaleidoscope
-should also act on chroma. Next spec: `product-ui`.
+should also act on chroma.
+
+**`product-ui`:** complete (M7a), no author tasks. The one-page product at `/`
+(`src/app/index.html`, `src/app/product/`), the CPU encoder in a Web Worker, yielding and
+abortable GPU host loops (`src/gpu/hostloop.ts`, step generators in `refit.ts`), and the drawer
+cases on `/selftest`. Decision 0012 is Accepted. Both reviewers ran (semantic_reviewer and
+shader-reviewer); every high and medium finding is fixed. Author: decide design Q3, the encode
+size and encoder at 512 (2.8 to 7.7 s measured). Next spec: `deploy` (M7b).
 
 **After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
 before starting `gpu-encoder`.

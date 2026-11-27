@@ -101,8 +101,67 @@ programming and shaders.
     on default limits), viewport decode left to `effects`; (6) dream mapping built
     in `effects` (the dev page uses a throwaway); (7) `structure.md` unchanged,
     new files listed in `architecture.md`.
+- **Spec `product-ui` (M7a): COMPLETE (tasks 1–13; no author tasks), 2026-11-26.**
+  [Decision 0012](decisions/0012-product-effects-and-animation.md) is Accepted (abstraction cut,
+  animation over time, kaleidoscope by block). Checks after the GPU-loss and low-item fixes
+  (2026-11-27): `pnpm exec vitest run` 63 files, 759 passed, 20 skipped; `pnpm typecheck` clean;
+  `pnpm shaders:check` 11 checks valid (7 shader files, none changed by this spec); `pnpm build`
+  ok (`index.html` is the product; the CPU encoder is its own worker chunk); `pnpm test:gpu` 43
+  passed, including 27 product tests (`src/app/product.spec.ts`, with an axe check) and the 4
+  drawer `/selftest` cases (GPU vs CPU ≤ 1 grey level). At close-out the counts were 62 files /
+  749 and 36 Playwright tests (20 product tests; an earlier note said 23 by mistake). The shader-reviewer ran the 107 `/selftest` cases through the Playwright MCP:
+  0 failed.
+  - **What it adds:** the one-page product at `/` (`src/app/index.html`,
+    `src/app/product/`). It covers drop or pick a photo, sizing (`src/core/photoprep.ts`: long
+    side 512 on the GPU, 128 on the CPU, multiples of 32), a GPU encode with visible time or a CPU
+    encode in a Web Worker, the live view (dream, zoom, detail negative, kaleidoscope amount,
+    shimmer, animation over time from `src/core/animate.ts`), and the "How it works" drawer
+    (iterates from a pumpkin, `src/core/iterate.ts`, GPU with its own decoders). The page logic
+    is a pure reducer (`state.ts`) plus commands (`main.ts`). The page contract
+    (`window.__product`, test ids, `?forceFallback=`, `?forceLoss=1`) is in the header of
+    `product.spec.ts`.
+  - **Host-loop changes (agent-owned GPU host code):** `src/gpu/hostloop.ts`, plus step generators
+    in `refit.ts`, so the main thread never blocks during a GPU encode. `EncodeGpuOptions.signal`
+    aborts an encode, and the page runs GPU encodes one at a time. Error scopes in
+    `encodeGpuQuadtree` now cover only GPU sections. Details are in design D4 (revised) and the
+    measurements under Known findings.
+  - **Review (task 12):** the semantic reviewer found one high and four medium issues; the
+    shader-reviewer found two medium. All are fixed:
+    - "well under a second" and "same result on every device" were removed from the About text;
+    - cancelled jobs no longer act;
+    - the GPU encode can be aborted, and encodes are serialised;
+    - error scopes no longer stay open across yields;
+    - `prepSize` uses integer arithmetic, after the float version lost a 32 px step for about 1 in
+      8 sizes and rejected 3738×1869 at 128.
+
+    Low items fixed: per-job memory is released, a planes/encoding mismatch now shows an error,
+    the live view pauses behind the drawer, and the JobFailed hint no longer says "try a smaller
+    photo". The remaining low items were fixed on 2026-11-27 (see Known findings).
+  - **Not run:** the production build in a browser (the tests use the dev server); other GPUs,
+    browsers or operating systems; a screen reader; a real driver reset (the tests destroy the
+    `GPUDevice`, which is how Chrome reports a lost device, but not a TDR on Windows).
+  - **GPU loss (checked 2026-11-27, after close-out):** a Playwright probe destroyed the page's
+    device at five moments.
+    - **What it found:**
+      - Loss mid-encode fell back to the CPU, but as a "validation-error" carrying the raw
+        `mapAsync` text. That code is not session-wide, so the next photo first tried the dead
+        GPU.
+      - Loss with the live view idle went unnoticed until the next input.
+      - Loss during the drawer decode showed `[device-lost] …` as the caption and no decode.
+    - **Fixed:**
+      - `runGpuJob` waits up to 100 ms for `device.lost` after a failure and then reports
+        `device-lost`.
+      - The page watches `device.lost` and switches an idle GPU view to the CPU at once (or when
+        the drawer closes).
+      - The drawer computes the iterates on the CPU and shows a note (`iter-note`).
+    - **Behaviour now, all with the "The GPU stopped responding…" notice:**
+      - Loss mid-encode: re-encode on the CPU at 128 px; later photos go straight to the CPU.
+      - Loss in the live view, idle or animating: the same photo is re-encoded on the CPU.
+      - Loss in the drawer: CPU iterates with a note; the live view also switches.
+    - **Tests:** 3 Playwright tests in `product.spec.ts` (encode then next photo, idle, drawer),
+      1 Vitest file `src/app/product/drawer.test.ts` and 2 cases in `encodejob.test.ts`.
 - **Spec `colour` (M6b): COMPLETE (tasks 1–15; no author tasks), 2026-11-26.**
-  [Decision 0011](decisions/0011-colour-planes-and-chroma-switches.md) is Proposed.
+  [Decision 0011](decisions/0011-colour-planes-and-chroma-switches.md) is Accepted (2026-11-27).
   - **What it adds:** Y full size plus Cb, Cr half size (4:2:0), each encoded and decoded as its
     own grey plane. A ladder `shift` word reads chroma at the luma window. `fs_colour` in
     `present.wgsl` does the RGB conversion. `LiveViewer` holds 1 or 3 plane rigs, and per-effect
@@ -181,8 +240,7 @@ programming and shaders.
   test:gpu` was last run at task 11 (2 passed, ~50 s: 42 encoder, 13 decode, 26
   quadtree and 4 overlap cases, plus forced fallback; 85 `/selftest` cases ok) and
   was not rerun for this docs-only task. Decision
-  [0008](decisions/0008-adaptive-block-parameters.md) is **Proposed** (the author
-  accepts it).
+  [0008](decisions/0008-adaptive-block-parameters.md) is Accepted (2026-11-27).
   - `src/core/`: `quadtree.ts` (CPU quadtree encoder, 16/8/4, default threshold 4),
     `overlap.ts` (four shifted grids, tent weights, blend, `decodeOverlapped`);
     `encoder.ts` gained optional `EncodeParams.splitThreshold`.
@@ -213,10 +271,12 @@ programming and shaders.
       intercepts the delete tool, so its matcher was widened to
       `write|str_replace|append|delete` and the `.kiro/allow-author-edits`
       override is required to remove a stub.
-    - `wgsl-validate` (PostFileSave, `\.wgsl$`): **pending user confirmation.**
-      No hook output was seen when agents wrote `.wgsl` files. To check: open
-      `search.wgsl` in the IDE, add a stray `;`, save, confirm naga's error
-      appears, revert.
+    - `wgsl-validate` (PostFileSave, `\.wgsl$`): the script is **verified**
+      (2026-11-27: a temporary broken shader in `src/gpu/shaders/` made
+      `check-wgsl.mjs` exit 1 with naga's "expected `;`"; the file was deleted). The IDE
+      trigger is **still unconfirmed**: an agent write of a `.wgsl` file does not fire
+      PostFileSave. To check: open `search.wgsl` in the IDE, add a stray `;`, save,
+      confirm naga's error appears, revert. `pnpm shaders:check` runs the same script.
     - `core-tests`, `usage-journal`: active (scaffold landed; `pnpm test` runs).
   - Custom agents: `.kiro/agents/`. `shader-reviewer`: used in gpu-encoder task
     12. `gpu-tutor`: not yet used.
@@ -242,19 +302,74 @@ programming and shaders.
    0008. ~~`effects` (M6)~~ done (see Status). **Author:** accept or amend decisions
    0009 and 0010; judge kaleidoscope order and shimmer amplitude by eye on `/viewer`
    (design Q3, Q4). ~~`colour` (M6b)~~ done. **Author:** accept or amend decision 0011
-   (chroma switch defaults). Next spec: `product-ui`, then `deploy` (M7).
-   `effects` now covers dream (both directions), infinite zoom, detail negative,
-   kaleidoscope and shimmer; drift and glitch are cut (see decision 0005).
-   **KIV (author, 2026-11-26):** re-evaluate whether abstraction and detail negative
-   ship in the final UI. The author found them unremarkable, and the filter test
-   shows both are block filters. They are cheap to disable, so decide in `product-ui`.
+   (chroma switch defaults). ~~`product-ui` (M7a)~~ done (uncommitted at close-out; the
+   author commits). **Author:** decide design Q3, the encode at 512 (2.8 to 7.7 s measured;
+   options are to keep adaptive, lower the GPU size limit, or use fixed 8×8, see Known findings).
+   Next spec: `deploy` (M7b), then M8 (video; L5 before it). M5 to M6b and the docs were
+   committed on 2026-11-26 (not pushed). Abstraction is cut (decision 0012); detail negative,
+   kaleidoscope and shimmer ship, and drift and glitch are cut (decision 0005).
 4. Outstanding, lower priority now: author writes decision 0003 (the study no
-   longer gates the product); confirm the `wgsl-validate` hook; decide the GPU
+   longer gates the product); confirm the `wgsl-validate` IDE trigger with one save; decide the GPU
    check the official Devpost rules. (The decision 0004 dispatch cap is closed:
    `planWork` with `WORK_BUDGET` 2e9 and one submit per dispatch, adaptive-blocks
    task 6; see Known findings.)
 
 ## Known findings
+
+- **Product page measurements (product-ui task 10, R9.3, 2026-11-26):** AMD RDNA 2 (adapter
+  "amd / rdna-2"), Chrome 158.0.8127.37 (headed, Playwright), Windows 11, dev server. Samples at
+  512×512, adaptive quadtree encoder, `ENCODE_YIELD_MS` 12, two runs each:
+
+  | Sample | Encode (s) | Long tasks during encode | Frame median / p95 / worst (ms), dream 0.9 animated at 0.5 Hz |
+  |---|---|---|---|
+  | `colour/dresden-zwinger` (colour) | 3.73, 4.12 | 0, 0 | 15.2 / 17.9 / 20.5; 15.8 / 19.6 / 21.8 |
+  | `migrant-mother` (grey) | 4.24, 2.81 | 0, 0 | 11.8 / 14.7 / 17.4; 9.9 / 14.2 / 15.8 |
+  | `colour/documerica-rowan` (colour) | 7.66, 6.27 | 0, 0 | 16.6 / 22.6 / 33.6; 16.1 / 18.9 / 23.5 |
+
+  - **R2.2 (no main-thread block over 50 ms during a GPU encode): met after a fix.** The first run
+    found one or two long tasks of 57 to 92 ms per encode. Cause: yielding only between blocks
+    was not enough, because `saaMaxOf`, the lazy pool build and one block's exact scan each walk
+    every domain without a break. Fix: these became step generators in `src/gpu/refit.ts`
+    (`saaMaxSteps`, `buildPoolSteps`, `exactScanSteps`, `resolveBlockSteps`, pause every
+    `HOST_CHUNK` = 64 domains), driven by `drainYielding` / `mapYieldingSteps` in
+    `src/gpu/hostloop.ts`. The sync functions drain the same generators, so the oracles and
+    property tests see identical results. After the fix the Long Tasks API reported 0 long
+    tasks in all 6 runs. The Long Animation Frames API showed no blocking time and no script
+    of 5 ms or more after the click. A long frame (76 to 212 ms, blocking 0) at encode start in
+    some runs is browser rendering work.
+  - **Encode time is 2.8 to 7.7 s at 512, not "well under a second" (product.md).** This matches
+    the M5 bench (tetons 512 adaptive 3.0 s; fixed 8×8 1.7 s; adaptive 256 0.26 to 0.34 s). Host
+    refit is about two thirds of it. The page states the measured time with the backend and GPU
+    (R8.3), so no false claim reaches the UI. **Author decision (design Q3):** keep adaptive at
+    512, or lower the GPU size limit, or use fixed 8×8. Nothing was switched.
+  - Frame times: 10 to 17 ms median with the dream animated (every frame re-decodes), worst
+    frame 34 ms.
+  - **Colour-vision check [J] (R7.4):** the page was viewed under a colour-vision-deficiency
+    simulation. The orange accent turns olive but stays legible, and no state depends on telling
+    red from green. Passed.
+  - Not measured: other GPUs, browsers or operating systems; the production build (the dev
+    server was used); the CPU path's timings in the product; photos other than the three
+    samples; thermal or battery effects. The measurement ran before the task 12 fixes; the
+    error-scope and abort changes do not touch the host loops, and the measurement was not
+    repeated.
+- **product-ui, low items from the task 12 review (fixed 2026-11-27, each with a test):**
+  - **Loading counter:** it restarted at 0.0 when a GPU encode fell back to the CPU. The timer is
+    now keyed to the job id.
+  - **Startup:** the page used to show nothing until the GPU device request returned, and then
+    overwrote any state reached meanwhile. It now renders the empty state at once. Startup and
+    early jobs share one device request, and a failed request dispatches `GpuUnavailable`
+    (sets `forceCpu` only).
+  - **Animated kaleidoscope amount:** it cost 20.7 ms median frames and about 36 frames/s,
+    against 15.5 ms and 50 frames/s or more for an animated dream (colour sample at 512, AMD
+    RDNA 2). Cause: `updateTransforms` (geometry check, validation, repack, new objects) on most
+    frames. The new `GpuDecoder.updateIsos` patches only the iso words of the packed buffer, and
+    the frame cost is now the same as the dream (16 ms median, about 50 frames/s).
+  - **A rejected new photo** (for example a text file dropped on a live photo, or during an
+    encode) used to replace the live view or cancel the encode. It now leaves both alone and
+    shows a dismissible alert (`rejected`). Failures inside the page carry `fatal` and still go
+    to the error state. The original photo is replaced only once a new one is accepted.
+  - **Kept on purpose:** `?forceFallback=` and `?forceLoss=1` work in the production build. They
+    are opt-in through the address and useful for deploy smoke tests.
 
 - **Colour cost and quality (colour task 13, 2026-11-26; details in decision 0011):**
   - **Setup:** AMD RDNA 2, Chrome 157.0.8103.80, Windows 11, headed. Two colour photos,
@@ -304,7 +419,7 @@ programming and shaders.
   - **Q3 and Q4 (shimmer amplitude, kaleidoscope order): not judged.** They are
     qualitative and need the author's eyes on `/viewer`. Open item for the author.
 - **Effects vs pixel filters on the adaptive encoder (effects task 16.3, 2026-11-26;
-  the quotable numbers, [decision 0010](decisions/0010-filter-check-on-adaptive-encoder.md), Proposed):**
+  the quotable numbers, [decision 0010](decisions/0010-filter-check-on-adaptive-encoder.md), Accepted):**
   `pnpm study:filters`, 3 photos, 256×256 greyscale crops, `encodeQuadtree` defaults,
   `studies/results/filters.csv`. By the claim rule (best competitor gains under 3 dB
   and stays under 30 dB) all four effects are filter-reproducible. Best-competitor
