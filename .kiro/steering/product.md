@@ -36,7 +36,7 @@ worked.
    both updating in real time. Rule-edit effects next to them: abstraction
    (the dream slider's other direction), detail negative, kaleidoscope and
    shimmer (off by default, never automatic under `prefers-reduced-motion`).
-3. "How it works" drawer: decode from a pumpkin with an iteration scrubber.
+3. "How it works" section on the homepage: four plates worked by the real codec (cut into blocks, find a shrunk copy, rebuild from a pumpkin with a rounds slider, bend the rules).
 4. Optional, only if time allows: a block inspector (where did this block come from).
 
 ## Product quality bar

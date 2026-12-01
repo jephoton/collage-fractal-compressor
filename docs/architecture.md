@@ -5,8 +5,12 @@ the earlier provenance tagline is superseded). Fractal image coding revived with
 WebGPU, for the Kiroween 2026 Resurrection category.
 Full design: [briefs/fractal-webgpu.md](briefs/fractal-webgpu.md). Decisions:
 [0001](decisions/0001-choose-fractal-webgpu.md),
-[0002](decisions/0002-single-focus-transparent-zoom.md),
+[0002](decisions/0002-single-focus-transparent-zoom.md) (superseded),
+[0003](decisions/0003-confidence-go-no-go.md) (confidence: mixed, heat-map not shipped),
 [0004](decisions/0004-gpu-encoder-precision.md),
+[0005](decisions/0005-living-photo-pivot.md) (living-photo pivot),
+[0006](decisions/0006-real-valued-decode-reference.md) (real-valued decode reference),
+[0007](decisions/0007-colour-milestone.md) (colour milestone),
 [0008](decisions/0008-adaptive-block-parameters.md) (adaptive blocks),
 [0009](decisions/0009-scale-ladder-zoom.md) (scale-ladder zoom),
 [0010](decisions/0010-filter-check-on-adaptive-encoder.md) (filter check),
@@ -26,7 +30,7 @@ src/core/   pure TypeScript, no DOM or WebGPU; runs in Node (Vitest + fast-check
             rule, chroma switches, `colourWindow` reference), pacer (scheduler, iteration count), inspect (block
             under a pixel), photoprep (product sizing: long side 512 GPU / 128
             CPU, multiples of 32), animate (effects over time, decision 0012),
-            iterate (drawer iterates from a start image, grey and colour),
+            iterate (iterates from a start image, grey and colour; the homepage plate III uses it),
             provenance, confidence, metrics
             realdecode (real-valued per-pixel decode reference, equal to
             decoder on dequantised codes; decision 0006), synthetic (seeded
@@ -57,8 +61,10 @@ src/gpu/    WebGPU device handling, WGSL shaders, GPU encoder/decoder
 src/app/    the product at / (index.html + product/: state (pure reducer),
             main (commands, wiring, window.__product), encodejob (GPU job,
             abortable; CPU job in encode.worker), input (decode, prepare),
-            liveview (GPU and CPU live views), drawer ("How it works"),
-            config, product.css with design tokens), pumpkin (drawer and
+            liveview (GPU and CPU live views), method (the homepage "How it works"
+            plates, worked by the real CPU codec on a 64×64 piece with 4×4 blocks),
+            fill (filled slider tracks), drawer (the GPU iterates helper, no longer
+            a panel), config, product.css with design tokens), pumpkin (plate III and
             explainer start image), the /selftest page (selftest-quadtree,
             selftest-overlap, selftest-ladder, selftest-drawer, dev-only
             selftest-bench and selftest-live), /explainer, and the /viewer
@@ -75,15 +81,16 @@ test-images/  licence-checked images + SOURCES.md
 ```
 photo -> planes (Y, Cb, Cr) -> encoder (GPU, CPU fallback) -> Encoding (Transform[] per channel)
 Encoding -> decoder (start image, zoom k, iterations) -> zoomed image
-Encoding + zoomed pixel -> provenance (source region, iso, s, o, chain)
-Encoding -> confidence (per-block RMS collage error) -> heat-map
+Encoding -> effects (edit s, o and the turn per block, animated over time) -> decoder
+(Not in the product: provenance and the confidence heat-map exist in src/core as code and
+tests only; see decisions 0003 and 0005.)
 ```
 
 ## Key invariants
 
 - Every |s| ≤ sMax < 1 (contraction ⇒ convergence from any start).
 - Encoder errors use the **quantised** s and o.
-- Provenance consistency: recomputing a pixel from its reported source, s and o
+- Provenance consistency (src/core only): recomputing a pixel from its reported source, s and o
   reproduces the decoded value.
 - GPU encoder: per block, error ≤ CPU best × (1 + 1e-4). GPU vs CPU decode: ≤ 1 grey level.
 
@@ -120,8 +127,11 @@ Verified:
   `studies/results/confidence.csv` and prints the summary (~30 s for 8 images)
 
 - `pnpm dev`: Vite dev server (used by Playwright's `webServer`)
-- `pnpm test` currently: 63 files, 759 passed, 20 skipped (verified after the
-  product GPU-loss and low-item fixes with `pnpm exec vitest run`, which is more reliable than
+- Deploy: Vercel project `collage-fractal-compressor`, linked to the GitHub repo; `vercel.json`
+  sets `pnpm build`, `dist` and one rewrite (`/photo` to `/`). Public URL:
+  https://collage-fractal-compressor.vercel.app
+- `pnpm test` currently: 63 files, 765 passed, 20 skipped (verified 2026-11-28 with
+  `pnpm exec vitest run`, which is more reliable than
   piping `pnpm test` in PowerShell; `testTimeout` is 30 s in `vite.config.ts`)
 - `/` (with `pnpm dev`, or `pnpm build` then any static server): the product page.
   Test hooks `?forceFallback=<code>` (CPU path) and `?forceLoss=1` (device lost
@@ -149,11 +159,12 @@ Verified:
 - `pnpm shaders:check`: naga 30.0.2 validates `blend.wgsl`, `decode.wgsl`,
   `downsample.wgsl`, `ladder.wgsl`, `present.wgsl`, and `search.wgsl` and
   `stats.wgsl` each at RANGE 4, 8 and 16 (11 checks, 7 shader files)
-- `pnpm test:gpu` after the product low-item fixes: 43 Playwright tests (about
-  3 min), including the 27 product tests in `src/app/product.spec.ts` (flow,
-  fallback, cancel, device loss during encode, live view and drawer, rejected
-  input, slow startup, keyboard, reduced motion, axe) and the drawer `/selftest`
-  cases. Stop any running `pnpm dev` first (the config starts its own). It
+- `pnpm test:gpu` (2026-11-28, after the homepage plates, shimmer and Step-button changes):
+  45 Playwright tests passed (2.4 min), including the 29 product tests in
+  `src/app/product.spec.ts` (flow, fallback, cancel, device loss during encode and in the live
+  view, rejected input, slow startup, keyboard, reduced motion, axe, and the four "How it works"
+  plate tests) and the drawer `/selftest` cases. Earlier (before the plates replaced the drawer
+  panel): 43 tests, including 27 product tests. Stop any running `pnpm dev` first (the config starts its own). It
   previously also gained the ladder and colour `/selftest` cases and the
   `/viewer` smoke tests, grey and colour (16 Playwright tests at the colour
   close-out). Earlier

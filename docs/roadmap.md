@@ -20,9 +20,9 @@ record any re-cut here and in a decision record.
 | M5 Adaptive blocks and overlapped grids | `adaptive-blocks` | M3, M4 | Quadtree properties pass; overlapped decode removes the grid | Done (decision 0008 Accepted) |
 | M6 Effects: dream slider, infinite zoom, detail negative, kaleidoscope, shimmer, optional inspector | `effects` | M4, M5 | Effects interactive on a 512×512 photo | Done (decisions 0009, 0010 Accepted; by-eye Q3, Q4 open) |
 | M6b Colour (4:2:0, three planes) | `colour` | M6 | Colour photos play live on the GPU and the CPU path | Done (decision 0011 Accepted) |
-| M7a Product UI: one-page flow, accessibility, CPU-fallback notice, "how it works" drawer | `product-ui` | M6, M6b | The flow in `.kiro/steering/product.md` works end to end | Done (decision 0012 Accepted; Q3: keep 512, decided 2026-11-27) |
-| M7b Deploy | `deploy` | M7a | Public URL | Done (Vercel, `vercel.json`; https://collage-fractal-compressor.vercel.app, 2026-11-28; README still to update) |
-| M8 Video and Kiro write-up | none | M7b | Submitted before the deadline | Not started |
+| M7a Product UI: one-page flow, accessibility, CPU-fallback notice, "How it works" section on the homepage | `product-ui` | M6, M6b | The flow in `.kiro/steering/product.md` works end to end | Done (decision 0012 Accepted; Q3: keep 512, decided 2026-11-27) |
+| M7b Deploy | `deploy` | M7a | Public URL | Done (Vercel, `vercel.json`; https://collage-fractal-compressor.vercel.app, 2026-11-28) |
+| M8 Video and Kiro write-up | none | M7b | Submitted before the deadline | In progress (script drafted in `docs/video-script.md`; README rewritten; Devpost text and thumbnail prepared 2026-11-28; recording and L5 outstanding) |
 
 **Cut line:** M0 to M6 in greyscale with a plain UI is a valid submission. M6b (colour) is
 above the cut line and is done.

@@ -371,6 +371,26 @@ programming and shaders.
     maps never carry it onto an edge).
 
   The zoom help text now says "raise Dream to keep their detail sharp".
+- **Homepage plates, shimmer, deploy and submission prep (2026-11-27 to 2026-11-28):**
+  - **How it works** is now four plates on the homepage (`src/app/product/method.ts`), worked by
+    the real CPU codec on a 64×64 piece of the Dresden sample with 4×4 blocks (8×8 blocks
+    rebuilt it at about 18 dB, 4×4 with domain stride 2 at about 24 dB, so plate III now looks
+    like the photo). Blocks are chosen by click or arrow keys only (hover selection removed). The
+    viewer's drawer panel is gone; `drawer.ts` keeps only the GPU iterates helper.
+  - **Shimmer** animates its strength on the same (1 − cos)/2 wave as the other effects over a
+    fixed per-block pattern, has the live-value marker, and its gain is doubled
+    (`SHIMMER_GAIN = 2`, floored at 0). It shares `s` with Dream and Detail negative (they
+    compose in series, then `s` is clamped to ±sMax). The **Step animation** button was removed.
+  - **Deploy (M7b):** https://collage-fractal-compressor.vercel.app on Vercel, linked to the
+    GitHub repo (`vercel.json`). Decision 0003 recorded; README rewritten; video script in
+    `docs/video-script.md`; Devpost thumbnail in `docs/media/devpost-thumbnail.png`.
+  - **Checks (2026-11-28):** `pnpm typecheck` clean; `pnpm exec vitest run` 63 files, 765 passed,
+    20 skipped; `pnpm test:gpu` 45 passed. The product spec still tested the removed drawer, the
+    Step button and a `shimmer-on` id; those tests were rewritten for the plates (block choice
+    without hover, rounds scrubbing, bent rules, reduced motion, axe with the plates).
+  - **Known flaky test:** "Cancel during loading returns to the empty state" timed out in two
+    of the first three full runs (once at 5 min, once at 90 s) and passed alone, repeated three
+    times, and in the last two full runs. The cause was not found.
 - **Spirit Atlas theme and the 32× zoom cap (author's choices, 2026-11-27):**
   - The author found the first polish pass generic. Of four directions and four Séance ×
     Specimen mixes (shown as artifacts), the author chose **A, Spirit Atlas**. The page now has:

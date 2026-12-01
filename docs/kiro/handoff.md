@@ -79,10 +79,11 @@ should also act on chroma.
 abortable GPU host loops (`src/gpu/hostloop.ts`, step generators in `refit.ts`), and the drawer
 cases on `/selftest`. Decision 0012 is Accepted. Both reviewers ran (semantic_reviewer and
 shader-reviewer); every high and medium finding is fixed. Q3: the author kept the encode at 512
-(2.8 to 7.7 s measured). Next spec: `deploy` (M7b).
+(2.8 to 7.7 s measured). `deploy` (M7b) is done: Vercel, https://collage-fractal-compressor.vercel.app. Next: M8 (video, Devpost text; L5 before recording).
 
-**After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
-before starting `gpu-encoder`.
+**After `confidence-study`:** the go/no-go is recorded as
+[decision 0003](../decisions/0003-confidence-go-no-go.md) (2026-11-28): evidence mixed, the
+heat-map is not shipped.
 
 ## 3. Experiment on purpose (the judges reward it)
 
