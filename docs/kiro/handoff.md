@@ -78,8 +78,8 @@ should also act on chroma.
 (`src/app/index.html`, `src/app/product/`), the CPU encoder in a Web Worker, yielding and
 abortable GPU host loops (`src/gpu/hostloop.ts`, step generators in `refit.ts`), and the drawer
 cases on `/selftest`. Decision 0012 is Accepted. Both reviewers ran (semantic_reviewer and
-shader-reviewer); every high and medium finding is fixed. Author: decide design Q3, the encode
-size and encoder at 512 (2.8 to 7.7 s measured). Next spec: `deploy` (M7b).
+shader-reviewer); every high and medium finding is fixed. Q3: the author kept the encode at 512
+(2.8 to 7.7 s measured). Next spec: `deploy` (M7b).
 
 **After `confidence-study`:** record the go/no-go as `docs/decisions/0003-…md`
 before starting `gpu-encoder`.

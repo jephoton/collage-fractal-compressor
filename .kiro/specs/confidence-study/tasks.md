@@ -57,7 +57,7 @@ images (task 2) and writing the go/no-go decision after the run (task 9).
     study run.
   - _Requirements: R1.2, R2.1_
 
-- [~] 9. **[AUTHOR]** Record the go/no-go decision
+- [x] 9. **[AUTHOR]** Record the go/no-go decision
   - After `pnpm study`, the author reviews the correlations and writes
     `docs/decisions/0003-confidence-go-no-go.md` (go → ship heat-map; no-go →
     relabel overlay as a "self-similarity map", provenance unaffected). This

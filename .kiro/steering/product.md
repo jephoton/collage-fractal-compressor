@@ -11,7 +11,9 @@ provenance focus (0002) is superseded.
 
 Collage revives **fractal image coding** (Barnsley; Jacquin 1992), a 1990s
 compression technology that died mainly because encoding took minutes to hours.
-WebGPU makes encoding take well under a second. The encoding is a small set of
+WebGPU brings encoding down to seconds (2.8 to 7.7 s for a 512×512 photo on an
+AMD RDNA 2, measured 2026-11-26), and the live re-decode then runs in real time.
+The encoding is a small set of
 rules ("this block is a shrunk, turned, contrast-adjusted copy of that one"), and
 decoding those rules from any start image converges to the photo. Collage turns
 that into a live instrument: change the rules with a slider and the picture

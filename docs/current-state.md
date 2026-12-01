@@ -302,14 +302,15 @@ programming and shaders.
    0008. ~~`effects` (M6)~~ done (see Status). **Author:** accept or amend decisions
    0009 and 0010; judge kaleidoscope order and shimmer amplitude by eye on `/viewer`
    (design Q3, Q4). ~~`colour` (M6b)~~ done. **Author:** accept or amend decision 0011
-   (chroma switch defaults). ~~`product-ui` (M7a)~~ done (uncommitted at close-out; the
-   author commits). **Author:** decide design Q3, the encode at 512 (2.8 to 7.7 s measured;
-   options are to keep adaptive, lower the GPU size limit, or use fixed 8×8, see Known findings).
-   Next spec: `deploy` (M7b), then M8 (video; L5 before it). M5 to M6b and the docs were
+   (chroma switch defaults). ~~`product-ui` (M7a)~~ done and committed (2026-11-27); Q3
+   decided: keep 512. ~~`deploy` (M7b)~~ done 2026-11-28 on Vercel
+   (https://collage-fractal-compressor.vercel.app; `vercel.json` rewrites `/photo` to the
+   page; the Vercel project is linked to the GitHub repo, so pushes to it deploy). Next: README
+   with measured numbers, then M8 (video; L5 before it). M5 to M6b and the docs were
    committed on 2026-11-26 (not pushed). Abstraction is cut (decision 0012); detail negative,
    kaleidoscope and shimmer ship, and drift and glitch are cut (decision 0005).
-4. Outstanding, lower priority now: author writes decision 0003 (the study no
-   longer gates the product); confirm the `wgsl-validate` IDE trigger with one save; decide the GPU
+4. Outstanding, lower priority now: ~~decision 0003~~ recorded 2026-11-28 (evidence mixed,
+   heat-map not shipped); confirm the `wgsl-validate` IDE trigger with one save; decide the GPU
    check the official Devpost rules. (The decision 0004 dispatch cap is closed:
    `planWork` with `WORK_BUDGET` 2e9 and one submit per dispatch, adaptive-blocks
    task 6; see Known findings.)
@@ -337,11 +338,14 @@ programming and shaders.
     tasks in all 6 runs. The Long Animation Frames API showed no blocking time and no script
     of 5 ms or more after the click. A long frame (76 to 212 ms, blocking 0) at encode start in
     some runs is browser rendering work.
+  - **Q3 decided (author, 2026-11-27): keep the GPU size limit at 512 and the adaptive encoder.**
+    product.md now says "seconds" instead of "well under a second"; the README and video say
+    "seconds to encode, then real time".
   - **Encode time is 2.8 to 7.7 s at 512, not "well under a second" (product.md).** This matches
     the M5 bench (tetons 512 adaptive 3.0 s; fixed 8×8 1.7 s; adaptive 256 0.26 to 0.34 s). Host
     refit is about two thirds of it. The page states the measured time with the backend and GPU
-    (R8.3), so no false claim reaches the UI. **Author decision (design Q3):** keep adaptive at
-    512, or lower the GPU size limit, or use fixed 8×8. Nothing was switched.
+    (R8.3), so no false claim reaches the UI. The options were to keep adaptive at 512, lower
+    the GPU size limit, or use fixed 8×8; the author kept 512 (above).
   - Frame times: 10 to 17 ms median with the dream animated (every frame re-decodes), worst
     frame 34 ms.
   - **Colour-vision check [J] (R7.4):** the page was viewed under a colour-vision-deficiency
@@ -352,6 +356,55 @@ programming and shaders.
     samples; thermal or battery effects. The measurement ran before the task 12 fixes; the
     error-scope and abort changes do not touch the host loops, and the measurement was not
     repeated.
+- **Deep zoom looks like "four big blocks" (checked 2026-11-27 with screenshots of Dresden at
+  zoom 2^0 to 2^10, dream 0 and 1):** the zoom is self-similar (the scale ladder applies every
+  block rule once per octave, decision 0009). At 16× the canvas is a visible collage of shrunk
+  copies of the photo. Two things make it look like flat blocks:
+  - **Contrast fades by |s| per octave.** The detail at 2^−L scale is multiplied by the product
+    of L contrast factors (|s| < 1). With Dream at 0, 64× is mostly washed out and 1024× is nearly
+    flat colour. With Dream at 1 (|s| near the limit), 64× and 1024× are dense self-similar
+    texture. The colour also drifts to olive, because Dream is off on the chroma planes (chroma
+    switches, 0011), so chroma detail fades.
+  - **The view was centred on a block corner.** The middle of a 512 photo is the corner of four
+    blocks at every block size, so zooming at the centre always ends on a four-way split.
+    `homeView` now offsets the centre by a third of a pixel (not a dyadic fraction, so the block
+    maps never carry it onto an edge).
+
+  The zoom help text now says "raise Dream to keep their detail sharp".
+- **Spirit Atlas theme and the 32× zoom cap (author's choices, 2026-11-27):**
+  - The author found the first polish pass generic. Of four directions and four Séance ×
+    Specimen mixes (shown as artifacts), the author chose **A, Spirit Atlas**. The page now has:
+    - a soot ground, bone ink, candle-orange (#de8a34) and blue focus;
+    - Palatino-style serif text, letter-spaced capitals, small caps and double rules;
+    - photos on bone mats with a candle glow and "Plate" captions (the live caption carries the
+      magnification and says the detail past 1× is invented);
+    - hairline ruler sliders with a diamond "planchette" thumb, and a ghost-white diamond as the
+      Option A live-value mark;
+    - diamond switches, roman-numeral steps in the drawer, and About as three numbered notes.
+  - Ids, test ids and element types are unchanged. The tested token pairs still pass WCAG AA.
+  - When a photo goes live the page scrolls it to the top, so the toolbar is in view.
+  - **Zoom option B:** `PRODUCT_ZOOM_MAX = 32` (config.ts) caps the slider (max 5 = log2 32), the
+    wheel and the keys. The dev viewer keeps 1024×. The help text says the invented detail is a
+    collage of the photo that fades after a few doublings.
+  - Checks: Vitest 63 files, 759 passed; Playwright 45 passed (with the zoom-cap and Option A
+    tests); build ok. Screenshots reviewed at 1400 px and 390 px wide.
+- **Product polish pass and Option A (2026-11-27), first look superseded by Spirit Atlas:**
+  - New look on the same structure, ids and test ids:
+    - header with a logo mark and an event pill;
+    - a large drop card and sample cards with hover motion;
+    - loading state with a preview scan sweep, an indeterminate bar and a large timer;
+    - live view with the canvas on a lit stage, sized to fit the window (`--ar`), a zoom chip
+      and a toolbar;
+    - controls grouped into Dream, Zoom, Effects and Motion;
+    - filled sliders (`src/app/product/fill.ts`), switch-style Animate toggles
+      (`role="switch"`) and a styled select;
+    - a two-column drawer with numbered steps, and About as three fact cards.
+  - All motion stops under reduced motion. The token contrast pairs are unchanged.
+  - Option A: an animated slider keeps its thumb at the peak. A violet marker shows the live
+    value, and the output reads "now 0.42 of 0.80". A switch with nothing to move (peak 0, or no
+    symmetry chosen) shows no marker.
+  - Checks: Vitest 63 files, 759 passed; Playwright 43 passed plus the new Option A test; build
+    ok. Screenshots of every state were reviewed at 1360 px and 390 px wide.
 - **product-ui, low items from the task 12 review (fixed 2026-11-27, each with a test):**
   - **Loading counter:** it restarted at 0.0 when a GPU encode fell back to the CPU. The timer is
     now keyed to the job id.

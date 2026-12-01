@@ -163,7 +163,8 @@ Goal: the one-page product. `.kiro/steering/product.md`.
 - **Done (2026-11-26):** spec `.kiro/specs/product-ui/`, decision 0012. For `deploy`: the
   page needs no server code. `?forceFallback=no-adapter` exercises the CPU worker on the
   public URL, and `window.__product` gives smoke tests a state to wait on. Encode at 512 takes
-  2.8 to 7.7 s on AMD RDNA 2 (author's call, Q3).
+  2.8 to 7.7 s on AMD RDNA 2; the author kept 512 (Q3), so the README says "seconds to
+  encode, then real time".
 
 ## 8. `deploy` (M7)
 
