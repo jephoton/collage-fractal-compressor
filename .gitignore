@@ -42,3 +42,5 @@ Thumbs.db
 
 # semantic_reviewer reports (kept locally as evidence for the Kiro write-up, not committed)
 semantic-review/
+
+.vercel
