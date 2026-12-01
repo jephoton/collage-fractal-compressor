@@ -10,6 +10,9 @@ function selftestRewrite(): Plugin {
   const rewrite = (req: { url?: string | undefined }) => {
     if (req.url !== undefined && /^\/(selftest|explainer|viewer)(\?|$)/.test(req.url)) {
       req.url = req.url.replace(/^\/(selftest|explainer|viewer)/, "/$1.html");
+    } else if (req.url !== undefined && /^\/photo(\?|$)/.test(req.url)) {
+      // The product's viewer route (/photo) is a route of index.html (product-ui, 2026-11-27).
+      req.url = req.url.replace(/^\/photo/, "/index.html");
     }
   };
   return {

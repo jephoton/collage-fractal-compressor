@@ -26,6 +26,7 @@ const eventArb: fc.Arbitrary<AppEvent> = fc.oneof(
   fc.constant<AppEvent>({ type: "PrepRejected", message: "too small", next: "pick a bigger photo" }),
   fc.constant<AppEvent>({ type: "PrepRejected", message: "no canvas", next: "reload", fatal: true }),
   fc.constant<AppEvent>({ type: "GpuUnavailable" }),
+  fc.constant<AppEvent>({ type: "GoHome" }),
   fc.integer({ min: 0, max: 6 }).map((id): AppEvent => ({ type: "JobFellBack", id, code: "no-adapter", message: "no GPU" })),
   fc.integer({ min: 0, max: 6 }).map((id): AppEvent => ({ type: "JobDone", id, encodeMs: 12, backend: "gpu", adapter: "fake" })),
   fc.integer({ min: 0, max: 6 }).map((id): AppEvent => ({ type: "JobFailed", id, message: "worker crashed", details: "x" })),
@@ -248,6 +249,22 @@ describe("App_State transitions (one example per arrow of the state diagram)", (
       { numRuns: 200 },
     );
     expect(reduce(INITIAL_STATE, { type: "GpuUnavailable" }).state).toEqual({ ...INITIAL_STATE, forceCpu: true });
+  });
+
+  // Author, 2026-11-27: the homepage and the viewer are separate pages; the title and
+  // "Another photograph" go home.
+  it("GoHome leaves any state for empty: cancels a running job, destroys a live view, clears an error", () => {
+    const loading = reduce(INITIAL_STATE, { type: "PhotoChosen", photo: photo("a") }).state;
+    const l = reduce(loading, { type: "GoHome" });
+    expect(l.state).toEqual({ kind: "empty", jobId: 1, forceCpu: false });
+    expect(l.commands).toContainEqual({ type: "cancelJob", id: 1 });
+    const live = run([{ type: "PhotoChosen", photo: photo("a") }, { type: "JobDone", id: 1, encodeMs: 5, backend: "gpu" }]).state;
+    const v = reduce({ ...live, forceCpu: true }, { type: "GoHome" });
+    expect(v.state).toEqual({ kind: "empty", jobId: 1, forceCpu: true });
+    expect(v.commands).toContainEqual({ type: "destroyView" });
+    const err = reduce(INITIAL_STATE, { type: "PrepRejected", message: "m", next: "n" }).state;
+    expect(reduce(err, { type: "GoHome" }).state.kind).toBe("empty");
+    expect(reduce(INITIAL_STATE, { type: "GoHome" }).state).toBe(INITIAL_STATE);
   });
 
   it("error -> loading on PhotoChosen and error -> empty on Dismiss", () => {

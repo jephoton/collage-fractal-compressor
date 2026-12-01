@@ -768,7 +768,7 @@ const scenes: Scene[] = [
     title: "Confidence",
     ms: 13000,
     caption: () =>
-      "Each block also has a score: how closely its best copy matched (RMS collage error). Bright means a poor match, so that zoomed detail is a weaker guess. The confidence study tested whether this predicts real zoom error better than texture alone. At 2× zoom it did, on 21 of 24 photos. At 4× it did not, so the app should only make the claim up to 2× (decision 0003 is still yours to write).",
+      "Each block also has a score: how closely its best copy matched (RMS collage error). Bright means a poor match, so that zoomed detail is a weaker guess. The confidence study tested whether this predicts real zoom error better than texture alone. At 2× zoom it did, on 21 of 24 photos. At 4× it did not, so the heat-map is not shipped (decision 0003).",
     draw: (d, t) => {
       clear();
       heading("Confidence: how well did each copy fit?", "Step 11 (study done; overlay planned, M5)");
@@ -831,7 +831,7 @@ const scenes: Scene[] = [
       heading("Where the project is now");
       const ms: [string, string, string][] = [
         ["M0–M1", "Scaffold and CPU codec (your decoder, L2)", "done"],
-        ["M2", "Confidence study", "done · decision 0003 pending"],
+        ["M2", "Confidence study", "done · decision 0003 recorded"],
         ["M3", "GPU encoder (search.wgsl)", "done"],
         ["M4", "GPU decoder (your decode.wgsl, L4), zoom", "next"],
         ["M5", "Provenance and confidence overlays", "planned · cut line"],

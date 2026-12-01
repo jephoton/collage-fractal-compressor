@@ -16,7 +16,7 @@ import path from "node:path";
  *     empty state: drop-zone (focusable, opens the picker), file-input, sample-0..sample-3
  *     loading: loading-stage, loading-elapsed, cancel
  *     live: live-canvas, dream, zoom, zoom-text, negative, kaleido, kaleido-amount, shimmer-on,
- *       shimmer-amount, animate-dream, animate-negative, animate-kaleidoscope, anim-speed, step,
+ *       shimmer-amount, animate-dream, animate-negative, animate-kaleidoscope, anim-speed,
  *       reset, download, honesty, encode-info, how
  *     error: error-message, error-next, error-details, dismiss
  *     drawer: how-dialog, iter, iter-canvas, iter-text, iter-note (shown when the GPU decode failed
@@ -110,7 +110,7 @@ test("the full flow on a sample: empty -> loading -> live, dream and zoom change
   const dreamed = await checksum(page);
   expect(dreamed).not.toBe(base);
 
-  // The zoom slider is logarithmic: its value is log2(zoom), 0 to 10 (1x to 1024x).
+  // The zoom slider is logarithmic: its value is log2(zoom), 0 to 5 (1x to 32x, PRODUCT_ZOOM_MAX).
   await page.getByTestId("zoom").fill("3");
   await settle(page);
   await expect(page.getByTestId("zoom-text")).toContainText("8×");
@@ -357,6 +357,40 @@ test("the loading counter keeps counting when a GPU encode falls back to the CPU
   expect(afterFallback).toBeGreaterThanOrEqual(atLoss);
 });
 
+// Option A (2026-11-27): an animated effect shows its live value next to the peak the user set.
+test("an animated slider shows its live value and a marker; an Animate switch with nothing to move shows none", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startSample(page);
+  const dream = page.locator('.control[data-anim="dream"]');
+  await page.getByTestId("dream").fill("0.8");
+  await page.getByTestId("anim-speed").fill("0.5");
+  await page.getByTestId("animate-dream").check();
+  await expect(dream).toHaveAttribute("data-animating", "");
+  await expect(page.locator("#dream-out")).toContainText(/now 0\.\d\d of 0\.80/);
+  const a = await page.locator("#dream-out .now").textContent();
+  await page.waitForTimeout(700);
+  const b = await page.locator("#dream-out .now").textContent();
+  expect(a).not.toBe(b); // the value moves while the thumb stays at the peak
+  await expect(page.getByTestId("dream")).toHaveValue("0.8");
+  // Negative at 0 cannot move, so its switch shows no marker.
+  await page.getByTestId("animate-negative").check();
+  await expect(page.locator('.control[data-anim="negative"]')).not.toHaveAttribute("data-animating", "");
+  await expect(page.locator("#negative-out")).toHaveText("0.00");
+  await page.getByTestId("animate-dream").uncheck();
+  await expect(dream).not.toHaveAttribute("data-animating", "");
+  await expect(page.locator("#dream-out")).toHaveText("0.80");
+});
+
+// Zoom option B (author, 2026-11-27): the product stops at 32×, where the invented detail has faded.
+test("the zoom stops at 32× from the slider and from the keyboard", async ({ page }) => {
+  await startSample(page);
+  await expect(page.getByTestId("zoom")).toHaveAttribute("max", "5");
+  await page.getByTestId("live-canvas").focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("+");
+  await expect(page.getByTestId("zoom-text")).toContainText("32×");
+  await expect(page.getByTestId("zoom")).toHaveValue("5");
+});
+
 test("Download saves a PNG of the canvas size", async ({ page }) => {
   await startSample(page);
   const s = await read(page);
@@ -385,7 +419,7 @@ test("an animated effect changes the picture with no input, and Reset stops it",
   await expect(page.getByTestId("dream")).toHaveValue("0");
 });
 
-test("under reduced motion an animated effect does not move by itself; Step moves it", async ({ page }) => {
+test("under reduced motion an animated effect does not move by itself", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startSample(page);
   await page.getByTestId("dream").fill("0.9");
@@ -394,9 +428,6 @@ test("under reduced motion an animated effect does not move by itself; Step move
   const a = await checksum(page);
   await page.waitForTimeout(800);
   expect(await checksum(page)).toBe(a);
-  await page.getByTestId("step").click();
-  await settle(page);
-  expect(await checksum(page)).not.toBe(a);
 });
 
 test("kaleidoscope: choosing a symmetry and raising its amount change the picture", async ({ page }) => {
@@ -494,7 +525,7 @@ test("keyboard alone: a sample starts with Enter, every live control is reachabl
   await waitFor(page, "live");
   await settle(page);
 
-  const wanted = new Set(["live-canvas", "dream", "animate-dream", "zoom", "negative", "animate-negative", "kaleido", "kaleido-amount", "animate-kaleidoscope", "shimmer-on", "shimmer-amount", "anim-speed", "step", "reset", "download", "how"]);
+  const wanted = new Set(["live-canvas", "dream", "animate-dream", "zoom", "negative", "animate-negative", "kaleido", "kaleido-amount", "animate-kaleidoscope", "shimmer-on", "shimmer-amount", "anim-speed", "reset", "download", "how"]);
   const seen = new Set<string>();
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   for (let i = 0; i < 60 && seen.size < wanted.size; i++) {

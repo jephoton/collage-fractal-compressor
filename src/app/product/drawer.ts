@@ -1,11 +1,9 @@
 /**
- * "How it works" drawer (product-ui task 8.2; R5.1 to R5.5; design D6).
- *
- * Decodes the current photo's rules, with the current effects, starting from a pumpkin, and lets
- * the user scrub through iterations 0 to ITERATIONS. The iterates are computed once on open:
- * on the GPU with the drawer's OWN decoders (one per plane) and `capture`, because `capture`
- * resets a decoder to its start image and must not touch the LiveViewer's; on the CPU path with
- * `iterateGrey` / `iterateColour` from src/core.
+ * Iterates of a photo's rules from a pumpkin (product-ui task 8.2, design D6). The viewer's
+ * drawer that used this was replaced by the homepage's "How it works" plates (author,
+ * 2026-11-27; src/app/product/method.ts); `computeIterates` stays for the GPU vs CPU check on
+ * /selftest (selftest-drawer.ts): on the GPU with its OWN decoders (one per plane) and `capture`,
+ * on the CPU with `iterateGrey` / `iterateColour`, falling back to the CPU if the GPU fails.
  */
 import { chromaSettings, DEFAULT_CHROMA_SWITCHES, planesToRgba, rgbaToPlanes, type ColourPlanes } from "../../core/colour";
 import { composeIsos, composeSO, domainMeans, type EffectFlags, type EffectSettings } from "../../core/effects";
@@ -21,21 +19,6 @@ import type { EncodeOutput, EncodeRequest } from "./encodejob";
 import { greyToRgba } from "./liveview";
 
 export const ITERATIONS = 12;
-/** Play steps at most this often (4 per second, R5.5). */
-const PLAY_MS = 250;
-
-export interface DrawerInput {
-  readonly dialog: HTMLDialogElement;
-  readonly output: EncodeOutput;
-  readonly request: EncodeRequest;
-  readonly backend: "gpu" | "cpu";
-  readonly gpu: GpuSuccess | null;
-  readonly settings: EffectSettings;
-  readonly flags: EffectFlags;
-  readonly reducedMotion: boolean;
-  readonly onClose: () => void;
-}
-
 /** The plane's transforms with the effects' s, o and isometries written in. */
 function composed(enc: Encoding, plane: Plane, s: EffectSettings, flags: EffectFlags): RealTransform[] {
   const ts = toRealTransforms(enc, 0);
@@ -150,95 +133,4 @@ async function iterates(
     return { width, height, frames: y.map((_, k) => planesToRgba({ y: y[k]!, cb: cb[k]!, cr: cr[k]! })) };
   }
   throw new Error("the encoding and the photo do not match");
-}
-
-export async function openDrawer(input: DrawerInput): Promise<void> {
-  const { dialog } = input;
-  const $ = <T extends HTMLElement>(id: string) => dialog.querySelector<T>(`#${id}`)!;
-  const slider = $<HTMLInputElement>("iter");
-  const out = $<HTMLOutputElement>("iter-out");
-  const caption = $("iter-text");
-  const canvas = $<HTMLCanvasElement>("iter-canvas");
-  const play = $<HTMLButtonElement>("play");
-  const close = $<HTMLButtonElement>("drawer-close");
-  const note = $("iter-note");
-
-  note.hidden = true;
-  note.textContent = "";
-  slider.value = "0";
-  slider.max = String(ITERATIONS);
-  slider.disabled = true;
-  play.disabled = true;
-  caption.textContent = "Decoding from a pumpkin…";
-  dialog.showModal();
-  close.focus();
-
-  let timer: number | undefined;
-  const stop = (): void => {
-    clearInterval(timer);
-    timer = undefined;
-    play.textContent = "Play";
-  };
-  const cleanup = (): void => {
-    stop();
-    slider.oninput = null;
-    play.onclick = null;
-    close.onclick = null;
-    input.onClose();
-  };
-  dialog.addEventListener("close", cleanup, { once: true });
-  close.onclick = () => dialog.close();
-
-  let it;
-  try {
-    it = await computeIterates(input.output, input.request, input.settings, input.flags, input.backend === "gpu" ? input.gpu : null);
-  } catch (e) {
-    caption.textContent = `The decode could not be shown: ${e instanceof Error ? e.message : String(e)}`;
-    return;
-  }
-  if (!dialog.open) return;
-  if (it.gpuFailure) {
-    note.textContent =
-      it.gpuFailure.code === "device-lost"
-        ? "The GPU stopped responding, so these steps were computed on the CPU with the same rules. The live view switches to the CPU as well."
-        : "The GPU could not run this decode, so these steps were computed on the CPU with the same rules.";
-    note.hidden = false;
-  }
-  canvas.width = it.width;
-  canvas.height = it.height;
-  const ctx = canvas.getContext("2d")!;
-  const images = it.frames.map((f) => {
-    const img = ctx.createImageData(it.width, it.height);
-    img.data.set(f);
-    return img;
-  });
-  const show = (k: number): void => {
-    ctx.putImageData(images[k]!, 0, 0);
-    out.textContent = String(k);
-    slider.setAttribute("aria-valuetext", `${k} iteration${k === 1 ? "" : "s"}`);
-    caption.textContent = k === 0 ? "Start image: a pumpkin." : `After ${k} application${k === 1 ? "" : "s"} of the photo's rules.`;
-    canvas.setAttribute("aria-label", caption.textContent);
-  };
-  show(0);
-  slider.disabled = false;
-  play.disabled = false;
-  slider.oninput = () => {
-    stop();
-    show(Number(slider.value));
-  };
-  // Play is user-started, never automatic, so it is allowed under reduced motion; it stops at the end.
-  play.onclick = () => {
-    if (timer !== undefined) {
-      stop();
-      return;
-    }
-    if (Number(slider.value) >= ITERATIONS) slider.value = "0";
-    play.textContent = "Pause";
-    timer = window.setInterval(() => {
-      const k = Number(slider.value) + 1;
-      slider.value = String(k);
-      show(k);
-      if (k >= ITERATIONS) stop();
-    }, PLAY_MS);
-  };
 }

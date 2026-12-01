@@ -80,6 +80,8 @@ export type AppEvent =
   | { readonly type: "PrepRejected"; readonly message: string; readonly next: string; readonly details?: string; readonly fatal?: true }
   /** The startup device request found no usable GPU: later photos go to the CPU. */
   | { readonly type: "GpuUnavailable" }
+  /** Back to the homepage (the title, "Another photograph", the browser's Back). */
+  | { readonly type: "GoHome" }
   | { readonly type: "JobFellBack"; readonly id: number; readonly code: string; readonly message: string }
   | { readonly type: "JobDone"; readonly id: number; readonly encodeMs: number; readonly backend: Backend; readonly adapter?: string }
   | { readonly type: "JobFailed"; readonly id: number; readonly message: string; readonly details?: string }
@@ -245,5 +247,12 @@ export function reduce(state: AppState, event: AppEvent): Reduction {
 
     case "GpuUnavailable":
       return same({ ...state, forceCpu: true });
+
+    case "GoHome": {
+      if (state.kind === "empty") return same(state);
+      const commands: Command[] =
+        state.kind === "loading" ? [{ type: "cancelJob", id: state.jobId }] : state.kind === "live" ? [{ type: "destroyView" }] : [];
+      return { state: { kind: "empty", jobId: state.jobId, forceCpu: state.forceCpu }, commands };
+    }
   }
 }

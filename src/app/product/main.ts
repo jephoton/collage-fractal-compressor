@@ -4,15 +4,16 @@
  * the drawer is `drawer.ts`. This file turns DOM events into App_State events, runs the commands
  * the reducer returns, and renders the state.
  */
-import { ANIMATION_HZ_DEFAULT, type AnimationSpec } from "../../core/animate";
+import { animateSettings, ANIMATION_HZ_DEFAULT, type AnimationSpec } from "../../core/animate";
 import { controlsFor, DEFAULT_SETTINGS, type EffectSettings } from "../../core/effects";
 import type { Isometry } from "../../core/isometry";
-import { BASE_ZOOM, clampView, panBy, zoomAt, ZOOM_MAX, type View } from "../../core/viewport";
+import { BASE_ZOOM, clampView, panBy, zoomAt, type View } from "../../core/viewport";
 import { isFallbackCode } from "../../gpu/auto";
-import { gpuLossFailure, requestGpuDevice, type FallbackCode, type GpuFailure, type GpuResult, type GpuSuccess } from "../../gpu/device";
+import { requestGpuDevice, type FallbackCode, type GpuFailure, type GpuResult, type GpuSuccess } from "../../gpu/device";
 import { LiveViewer } from "../../gpu/liveviewer";
-import { PRODUCT_EFFECTS, PRODUCT_SAMPLES } from "./config";
-import { openDrawer } from "./drawer";
+import { ISOMETRY_NAMES, PRODUCT_EFFECTS, PRODUCT_SAMPLES, PRODUCT_ZOOM_MAX, sampleUrl } from "./config";
+import { initMethod } from "./method";
+import { syncAllFills, syncFill } from "./fill";
 import { runCpuJob, runGpuJob, type CpuJob, type EncodeOutput, type JobDeps, type WorkerLike } from "./encodejob";
 import { decodeImage, prepare, type Prepared } from "./input";
 import { CpuLiveView, GpuLiveView, type CpuSource, type LiveView } from "./liveview";
@@ -42,6 +43,8 @@ let idle = false;
 let inputSeq = 0;
 let lossInjected = false;
 let elapsedTimer: number | undefined;
+/** The effects clock of the last live frame (drives the live-value markers; null before one). */
+let lastTimeSec: number | null = null;
 /** The job whose elapsed time the loading panel is counting. */
 let elapsedJob: number | null = null;
 /** The last working frame times in ms (for the measurement of task 10; not shown in the UI). */
@@ -285,8 +288,10 @@ async function createView(id: number): Promise<void> {
   if (!out || !prepared || !isLive()) return;
   const { width, height } = prepared;
   const canvas = freshCanvas(width, height);
+  $("stage").closest<HTMLElement>(".stage-frame")?.style.setProperty("--ar", String(width / height)); // the CSS fits the photo to the viewport
   liveSize = { width, height };
-  viewState = { zoom: BASE_ZOOM, cx: width / 2, cy: height / 2 };
+  viewState = homeView(width, height);
+  lastTimeSec = null; // a new view starts its own effects clock
   resetControls();
   const source = sourceOf(out.output, prepared);
   if (!source) {
@@ -332,6 +337,8 @@ async function createView(id: number): Promise<void> {
     return;
   }
   view = made;
+  // Bring the photo and its toolbar into view (the header would otherwise push the toolbar down).
+  $("live").scrollIntoView({ block: "start", behavior: reducedQuery.matches ? "auto" : "smooth" });
   pushInputs();
   canvas.setAttribute("aria-label", altText());
   startLoop(made);
@@ -364,6 +371,8 @@ function startLoop(v: LiveView): void {
         onGpuFailure(r.failure);
         return;
       }
+      lastTimeSec = r.timeSec;
+      showLiveValues(r.timeSec);
       if (r.worked) {
         idle = false;
         if (r.totalMs !== undefined) frameTimes.push(r.totalMs);
@@ -386,16 +395,7 @@ function startLoop(v: LiveView): void {
 // Controls
 // ---------------------------------------------------------------------------
 
-const KALEIDOSCOPE_NAMES: ReadonlyArray<[Isometry, string]> = [
-  [0, "Off"],
-  [4, "Mirror left-right"],
-  [5, "Mirror top-bottom"],
-  [2, "Turn half a turn"],
-  [1, "Turn a quarter turn"],
-  [3, "Turn three quarters"],
-  [6, "Mirror along the diagonal"],
-  [7, "Mirror along the other diagonal"],
-];
+const KALEIDOSCOPE_NAMES = ISOMETRY_NAMES;
 
 const num = (id: string): number => Number($<HTMLInputElement>(id).value);
 const checked = (id: string): boolean => $<HTMLInputElement>(id).checked;
@@ -407,12 +407,24 @@ function readSettings(): EffectSettings {
     negative: num("negative"),
     kaleidoscope: Number($<HTMLSelectElement>("kaleido").value) as Isometry,
     kaleidoscopeAmount: num("kaleido-amount"),
-    shimmer: { ...DEFAULT_SETTINGS.shimmer, on: checked("shimmer-on"), amplitude: num("shimmer-amount") },
+    // Shimmer is on when its strength is above 0; its Animate switch decides whether it moves.
+    shimmer: { ...DEFAULT_SETTINGS.shimmer, on: num("shimmer-amount") > 0, amplitude: num("shimmer-amount") },
   };
 }
 
+const PHASE_EFFECTS = ["dream", "negative", "kaleidoscope", "shimmer"] as const;
+const DEFAULT_PHASE_DEG = { dream: 0, negative: 120, kaleidoscope: 240, shimmer: 0 } as const;
+
 function readAnimation(): AnimationSpec {
-  return { dream: checked("animate-dream"), negative: checked("animate-negative"), kaleidoscope: checked("animate-kaleidoscope"), hz: num("anim-speed") };
+  const rad = (e: (typeof PHASE_EFFECTS)[number]) => (num(`phase-${e}`) * Math.PI) / 180;
+  return {
+    dream: checked("animate-dream"),
+    negative: checked("animate-negative"),
+    kaleidoscope: checked("animate-kaleidoscope"),
+    shimmer: checked("animate-shimmer"),
+    hz: num("anim-speed"),
+    phases: { dream: rad("dream"), negative: rad("negative"), kaleidoscope: rad("kaleidoscope"), shimmer: rad("shimmer") },
+  };
 }
 
 function pushInputs(): void {
@@ -441,15 +453,26 @@ function updateOutputs(): void {
   $("kaleido-amount-out").textContent = fmt(num("kaleido-amount"));
   $("shimmer-amount-out").textContent = fmt(num("shimmer-amount"));
   $("anim-speed-out").textContent = `${num("anim-speed").toFixed(2)} Hz`;
-  for (const [id, label] of [["dream", "Dream"], ["negative", "Detail negative"], ["kaleido-amount", "Kaleidoscope amount"], ["shimmer-amount", "Shimmer strength"]] as const) {
+  for (const [id, label] of [["dream", "Dream"], ["negative", "Detail negative"], ["kaleido-amount", "Kaleidoscope amount"], ["shimmer-amount", "Shimmer"]] as const) {
     $(id).setAttribute("aria-valuetext", `${label} ${fmt(num(id))}`);
+  }
+  // Phase controls (design (b)): shown only while their effect animates.
+  for (const e of PHASE_EFFECTS) {
+    const deg = num(`phase-${e}`);
+    $(`phase-${e}-out`).textContent = `${deg}°`;
+    $(`phase-${e}`).setAttribute("aria-valuetext", `Phase ${deg} degrees`);
+    const box = $(`phase-${e}`).closest<HTMLElement>(".phase");
+    if (box) box.hidden = !checked(`animate-${e}`);
   }
   $("anim-speed").setAttribute("aria-valuetext", `${num("anim-speed").toFixed(2)} cycles per second`);
   const z = viewState.zoom;
   const zt = `${z < 10 ? z.toFixed(z % 1 === 0 ? 0 : 1) : Math.round(z)}×`;
   $("zoom-out").textContent = zt;
-  $("zoom-text").textContent = `Zoom ${zt}`;
-  $("zoom").setAttribute("aria-valuetext", `Zoom ${zt}`);
+  const name = state.kind === "live" || state.kind === "loading" ? state.photo.name : "The photograph";
+  $("zoom-text").textContent = `Plate I. ${name}, at ${zt}${z > 1 ? "; the detail past 1× is invented" : ""}.`;
+  $("zoom").setAttribute("aria-valuetext", `Magnification ${zt}`);
+  syncAllFills();
+  showLiveValues(lastTimeSec);
 }
 
 function altText(): string {
@@ -458,7 +481,7 @@ function altText(): string {
   if (s.lambda > 0) parts.push(`dream ${s.lambda.toFixed(2)}`);
   if (s.negative > 0) parts.push(`detail negative ${s.negative.toFixed(2)}`);
   if (s.kaleidoscope !== 0) parts.push(`kaleidoscope ${KALEIDOSCOPE_NAMES.find(([k]) => k === s.kaleidoscope)?.[1] ?? ""}`);
-  if (s.shimmer.on) parts.push("shimmer on");
+  if (s.shimmer.on) parts.push(`shimmer ${s.shimmer.amplitude.toFixed(2)}`);
   return parts.join(", ");
 }
 
@@ -467,18 +490,67 @@ function resetControls(): void {
   set("dream", "0");
   set("negative", "0");
   set("kaleido-amount", "1");
-  set("shimmer-amount", String(DEFAULT_SETTINGS.shimmer.amplitude));
+  set("shimmer-amount", "0");
   set("anim-speed", String(ANIMATION_HZ_DEFAULT));
+  for (const e of PHASE_EFFECTS) set(`phase-${e}`, String(DEFAULT_PHASE_DEG[e]));
   $<HTMLSelectElement>("kaleido").value = "0";
-  for (const id of ["shimmer-on", "animate-dream", "animate-negative", "animate-kaleidoscope"]) $<HTMLInputElement>(id).checked = false;
+  for (const e of PHASE_EFFECTS) $<HTMLInputElement>(`animate-${e}`).checked = false;
   $<HTMLInputElement>("zoom").value = "0";
-  viewState = { zoom: BASE_ZOOM, cx: liveSize.width / 2, cy: liveSize.height / 2 };
+  viewState = homeView(liveSize.width, liveSize.height);
   updateOutputs();
+}
+
+/**
+ * The starting view. Its centre is offset by a third of a pixel from the middle: the exact middle
+ * of a 512 (or any multiple-of-32) photo is a corner shared by four blocks at every block size, so
+ * zooming in there always ends on the same four-way split (found 2026-11-27). A third is not a
+ * dyadic fraction, so the block maps never carry it onto a block edge.
+ */
+function homeView(width: number, height: number): View {
+  return { zoom: BASE_ZOOM, cx: width / 2 + 1 / 3, cy: height / 2 + 1 / 3 };
+}
+
+/** The animated effects and their slider ids (Option A, 2026-11-27). */
+const ANIMATED = [
+  { anim: "dream", input: "dream", out: "dream-out", read: (s: EffectSettings) => s.lambda },
+  { anim: "negative", input: "negative", out: "negative-out", read: (s: EffectSettings) => s.negative },
+  { anim: "kaleidoscope", input: "kaleido-amount", out: "kaleido-amount-out", read: (s: EffectSettings) => s.kaleidoscopeAmount ?? 1 },
+  { anim: "shimmer", input: "shimmer-amount", out: "shimmer-amount-out", read: (s: EffectSettings) => s.shimmer.amplitude },
+] as const;
+
+/**
+ * Show where each animated value is now, without moving the thumb (the thumb is the peak the user
+ * set). An effect counts as animating only when its switch is on and it can move: a peak above 0,
+ * and for the kaleidoscope a symmetry chosen.
+ */
+function showLiveValues(timeSec: number | null): void {
+  const user = readSettings();
+  const anim = readAnimation();
+  const now = timeSec === null ? user : animateSettings(user, anim, timeSec);
+  for (const a of ANIMATED) {
+    const control = document.querySelector<HTMLElement>(`.control[data-anim="${a.anim}"]`);
+    if (!control) continue;
+    const peak = a.read(user);
+    const moving = timeSec !== null && anim[a.anim] && peak > 0 && (a.anim !== "kaleidoscope" || user.kaleidoscope !== 0);
+    const out = $(a.out);
+    if (!moving) {
+      control.removeAttribute("data-animating");
+      out.textContent = peak.toFixed(2);
+      continue;
+    }
+    const v = a.read(now);
+    control.setAttribute("data-animating", "");
+    control.querySelector<HTMLElement>(".slider")?.style.setProperty("--now", String(v));
+    const span = document.createElement("span");
+    span.className = "now";
+    span.textContent = v.toFixed(2);
+    out.replaceChildren("now ", span, ` of ${peak.toFixed(2)}`);
+  }
 }
 
 function setZoom(z: number, anchor?: [number, number]): void {
   const { width, height } = liveSize;
-  const target = Math.min(ZOOM_MAX, Math.max(BASE_ZOOM, z));
+  const target = Math.min(PRODUCT_ZOOM_MAX, Math.max(BASE_ZOOM, z));
   viewState = anchor
     ? zoomAt(clampView(viewState, width, height, width, height), target / viewState.zoom, { x: anchor[0], y: anchor[1] }, width, height, width, height)
     : clampView({ ...viewState, zoom: target }, width, height, width, height);
@@ -503,26 +575,37 @@ function wireControls(): void {
   }
   // Hide controls of effects the product does not ship (PRODUCT_EFFECTS, decision 0012).
   const shipped = new Set(controlsFor(PRODUCT_EFFECTS).map((c) => c.id));
-  for (const [id, effect] of [["negative", "negative"], ["kaleido", "kaleidoscope"], ["shimmer-on", "shimmer"]] as const) {
+  for (const [id, effect] of [["dream", "dream"], ["negative", "negative"], ["kaleido", "kaleidoscope"], ["shimmer-amount", "shimmer"]] as const) {
     if (!shipped.has(effect)) $(id).closest(".control")?.setAttribute("hidden", "");
   }
-  for (const id of ["dream", "negative", "kaleido-amount", "shimmer-amount", "anim-speed"]) $(id).addEventListener("input", onControl);
-  for (const id of ["kaleido", "shimmer-on", "animate-dream", "animate-negative", "animate-kaleidoscope"]) $(id).addEventListener("change", onControl);
-  $("zoom").addEventListener("input", () => setZoom(2 ** num("zoom")));
-  $("step").addEventListener("click", () => {
-    view?.stepClock(0.5);
-    inputSeq++;
-    idle = false;
-    publish(); // window.__product.idle must turn false before the stepped frame runs
+  for (const id of ["dream", "negative", "kaleido-amount", "shimmer-amount", "anim-speed", ...PHASE_EFFECTS.map((e) => `phase-${e}`)]) $(id).addEventListener("input", onControl);
+  for (const id of ["kaleido", ...PHASE_EFFECTS.map((e) => `animate-${e}`)]) $(id).addEventListener("change", onControl);
+  // Sync (design (c)): every effect to the same phase, so all animating effects move together.
+  $("sync").addEventListener("click", () => {
+    for (const e of PHASE_EFFECTS) $<HTMLInputElement>(`phase-${e}`).value = "0";
+    onControl();
+    $("status").textContent = "All effects now share one phase.";
   });
+  $("zoom").addEventListener("input", () => setZoom(2 ** num("zoom")));
+  // Every slider's filled track follows its value as it is dragged (the drawer's too).
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === "range") syncFill(t);
+  });
+  syncAllFills();
   $("reset").addEventListener("click", () => {
     dispatch({ type: "Reset" });
     resetControls();
     pushInputs();
   });
   $("download").addEventListener("click", () => void download());
-  $("how").addEventListener("click", () => void openHow());
-  $("new-photo").addEventListener("click", () => $<HTMLInputElement>("file-input").click());
+  // The homepage and the viewer are separate pages (author, 2026-11-27): both go home.
+  $("new-photo").addEventListener("click", () => goHome());
+  $("home-link").addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let the browser open a new tab
+    e.preventDefault();
+    goHome();
+  });
   reducedQuery.addEventListener("change", () => {
     updateMotionNote();
     pushInputs();
@@ -575,7 +658,7 @@ function wireControls(): void {
 
 function updateMotionNote(): void {
   $("motion-note").textContent = reducedQuery.matches
-    ? "Your system asks for reduced motion, so nothing moves by itself. Use Step animation to move animated effects and shimmer forward."
+    ? "Your system asks for reduced motion, so nothing moves by itself. The sliders still change the picture."
     : "Animated effects move between 0 and the value you set.";
 }
 
@@ -603,37 +686,65 @@ async function download(): Promise<void> {
   }
 }
 
-async function openHow(): Promise<void> {
-  if (state.kind !== "live") return;
-  const out = jobOutputs.get(state.jobId);
-  const prepared = jobInputs.get(state.jobId);
-  if (!out || !prepared) return;
-  dispatch({ type: "DrawerOpen" });
-  await openDrawer({
-    dialog: $<HTMLDialogElement>("how-dialog"),
-    output: out.output,
-    request: prepared.request,
-    backend: out.backend,
-    gpu: gpuStatus?.ok ? gpuStatus : null,
-    settings: readSettings(),
-    flags: PRODUCT_EFFECTS,
-    reducedMotion: reducedQuery.matches,
-    onClose: () => {
-      dispatch({ type: "DrawerClose" });
-      $("how").focus();
-      // A loss while the drawer was open was left to this moment (see watchLoss); an idle live view
-      // makes no GPU call that would notice it.
-      const lost = gpuStatus?.ok ? gpuLossFailure(gpuStatus) : null;
-      if (lost && view instanceof GpuLiveView) onGpuFailure(lost);
-    },
-  });
+// ---------------------------------------------------------------------------
+// Pages (author, 2026-11-27): the homepage at / and the viewer at /photo, two routes of one app
+// so the GPU device and the encoded photo do not have to be handed between documents. A sample
+// is linkable (/photo?sample=dresden-zwinger); a dropped photo exists only in memory, so
+// reloading /photo without a sample goes home.
+// ---------------------------------------------------------------------------
+
+/** The sample key (file name) of the current photo, or null for a dropped or pasted one. */
+let currentSample: string | null = null;
+/** True while a sample named in the start address loads (the homepage stays hidden meanwhile). */
+let holdUrl = false;
+/** Test hooks that must survive navigation within the app. */
+const keptQuery = ["forceFallback", "forceLoss"].filter((k) => query.has(k)).map((k) => `${k}=${encodeURIComponent(query.get(k)!)}`);
+
+const sampleKey = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+function urlFor(s: AppState): string | null {
+  const extra = (first: string[]) => {
+    const q = [...first, ...keptQuery];
+    return q.length ? `?${q.join("&")}` : "";
+  };
+  if (s.kind === "loading" || s.kind === "live") return `/photo${extra(currentSample ? [`sample=${currentSample}`] : [])}`;
+  if (s.kind === "empty") return `/${extra([])}`;
+  return null; // an error stays on the page where it happened
+}
+
+/** Keep the address in step with the state (called from render). */
+function syncUrl(): void {
+  if (holdUrl) return; // a deep-linked sample is still loading; keep its address
+  const want = urlFor(state);
+  if (want === null || want === location.pathname + location.search) return;
+  const toHome = want.startsWith("/?") || want === "/";
+  history.pushState(null, "", want);
+  if (toHome) window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function goHome(): void {
+  dispatch({ type: "GoHome" });
+}
+
+/** Back and Forward: the address leads, the state follows. */
+function onPopState(): void {
+  if (location.pathname === "/photo") {
+    const key = new URLSearchParams(location.search).get("sample");
+    const i = PRODUCT_SAMPLES.findIndex((s) => sampleKey(s.path) === key);
+    if (state.kind === "empty" || state.kind === "error") {
+      if (i >= 0) void chooseSample(i);
+      else history.replaceState(null, "", urlFor({ kind: "empty", jobId: 0, forceCpu: false }));
+    }
+    return;
+  }
+  if (state.kind !== "empty") dispatch({ type: "GoHome" });
 }
 
 // ---------------------------------------------------------------------------
 // Photo intake
 // ---------------------------------------------------------------------------
 
-async function choose(blob: Blob, name: string): Promise<void> {
+async function choose(blob: Blob, name: string, sample: string | null = null): Promise<void> {
   const decoded = await decodeImage(blob, name);
   if (!decoded.ok) {
     dispatch({ type: "PrepRejected", message: decoded.message, next: decoded.next, ...(decoded.details ? { details: decoded.details } : {}) });
@@ -646,14 +757,8 @@ async function choose(blob: Blob, name: string): Promise<void> {
   }
   // Only an accepted photo replaces the original (a CPU restart re-prepares it).
   original = { bitmap: decoded.bitmap, name };
+  currentSample = sample;
   dispatch({ type: "PhotoChosen", photo: { name, kind: p.prepared.kind, width: p.prepared.width, height: p.prepared.height, data: p.prepared } });
-}
-
-function sampleUrl(path: string): URL {
-  // Two literal directories: Vite bundles `new URL(`dir/${x}`)` as a glob of ONE directory.
-  return path.startsWith("colour/")
-    ? new URL(`../../../test-images/colour/${path.slice("colour/".length)}.png`, import.meta.url)
-    : new URL(`../../../test-images/${path}.png`, import.meta.url);
 }
 
 async function chooseSample(index: number): Promise<void> {
@@ -661,7 +766,7 @@ async function chooseSample(index: number): Promise<void> {
   try {
     const resp = await fetch(sampleUrl(s.path));
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    await choose(await resp.blob(), s.label);
+    await choose(await resp.blob(), s.label, sampleKey(s.path));
   } catch (e) {
     dispatch({ type: "PrepRejected", message: `The sample "${s.label}" could not be loaded.`, next: "Check the connection and try again, or drop your own photo.", details: e instanceof Error ? e.message : String(e) });
   }
@@ -685,6 +790,24 @@ function wireInput(): void {
     b.addEventListener("click", () => void chooseSample(i));
     li.append(b);
     list.append(li);
+  });
+
+  // Credits on the page itself (the repository copy of SOURCES.md is not public yet).
+  const credits = $("credits");
+  PRODUCT_SAMPLES.forEach((s) => {
+    const li = document.createElement("li");
+    const title = document.createElement("span");
+    title.className = "credit-title";
+    title.textContent = s.label;
+    const text = document.createElement("span");
+    text.className = "credit-text";
+    text.textContent = ` ${s.credit} `;
+    const a = document.createElement("a");
+    a.href = s.href;
+    a.textContent = "Source";
+    a.rel = "noopener";
+    li.append(title, text, a);
+    credits.append(li);
   });
 
   const input = $<HTMLInputElement>("file-input");
@@ -744,7 +867,9 @@ function showPreview(p: Prepared): void {
 function render(): void {
   const s = state;
   const keepLive = s.kind === "loading" && s.keepLastFrame === true;
-  $("empty").hidden = s.kind !== "empty";
+  // The homepage (drop, samples, notes, How it works) shows only in the empty state.
+  $("home").hidden = s.kind !== "empty" || holdUrl;
+  document.title = s.kind === "loading" || s.kind === "live" ? `${s.photo.name}, in Collage` : "Collage: your photo, rebuilt from copies of itself";
   $("loading").hidden = s.kind !== "loading";
   $("live").hidden = !(s.kind === "live" || keepLive);
   $("error").hidden = s.kind !== "error";
@@ -787,6 +912,7 @@ function render(): void {
     $("error-details").textContent = s.details ?? "";
   }
   if (s.kind !== "live") liveSize = s.kind === "loading" && keepLive ? liveSize : { width: 0, height: 0 };
+  syncUrl();
   publish();
 }
 
@@ -797,6 +923,22 @@ function render(): void {
 async function main(): Promise<void> {
   wireInput();
   wireControls();
+  window.addEventListener("popstate", onPopState);
+  // A link to /photo?sample=<name> opens that sample; /photo without one goes home.
+  const startKey = location.pathname === "/photo" ? new URLSearchParams(location.search).get("sample") : null;
+  const startIndex = PRODUCT_SAMPLES.findIndex((s) => sampleKey(s.path) === startKey);
+  if (location.pathname !== "/" && startIndex < 0) history.replaceState(null, "", urlFor(INITIAL_STATE));
+  initMethod({
+    openInViewer: () => void chooseSample(0),
+    reducedMotion: () => reducedQuery.matches,
+  });
+  if (startIndex >= 0) {
+    holdUrl = true;
+    void chooseSample(startIndex).finally(() => {
+      holdUrl = false;
+      render();
+    });
+  }
   if (forced !== null) {
     if (!isFallbackCode(forced)) {
       dispatch({ type: "PrepRejected", message: `Unknown forceFallback code "${forced}".`, next: "Remove it from the address.", fatal: true });

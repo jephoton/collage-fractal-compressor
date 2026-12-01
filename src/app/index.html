@@ -3,173 +3,299 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Collage: watch your photo dream</title>
-    <meta name="description" content="Drop in any photo and watch it dream, live, with no AI model. Fractal image coding on your GPU." />
+    <title>Collage: your photo, rebuilt from copies of itself</title>
+    <meta name="description" content="Your photo, rebuilt from shrunk copies of itself. Fractal image compression, revived on your GPU, with every rule yours to bend, live, with no AI model." />
+    <meta name="theme-color" content="#0e0c0a" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e0c0a'/%3E%3Cg fill='none' stroke='%23de8a34' stroke-width='1.6'%3E%3Crect x='4' y='4' width='24' height='24'/%3E%3Crect x='4' y='4' width='12' height='12'/%3E%3Crect x='16' y='16' width='6' height='6'/%3E%3Cpath d='M16 4 28 16 16 28 4 16Z' stroke='%23e8dfcc'/%3E%3C/g%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./product/product.css" />
   </head>
   <body>
-    <a class="skip" href="#main">Skip to the photo</a>
+    <a class="skip" href="#main">Skip to the content</a>
+    <div class="backdrop" aria-hidden="true"></div>
+
     <header class="top">
-      <h1 class="brand">Collage</h1>
-      <p class="tagline">Drop in any photo and watch it dream, live, with no AI model.</p>
+      <div class="brand-row">
+        <a id="home-link" class="brand-link" href="/" data-testid="home-link" aria-label="Collage, home">
+          <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+            <rect x="4" y="4" width="32" height="32" />
+            <rect x="4" y="4" width="16" height="16" />
+            <rect x="20" y="20" width="8" height="8" />
+            <rect x="28" y="28" width="4" height="4" />
+            <path d="M20 4 36 20 20 36 4 20Z" class="logo-d" />
+          </svg>
+          <span class="brand">Collage</span>
+        </a>
+        <p class="tagline">Your photo, rebuilt from shrunk copies of itself. Bend the rules, live.</p>
+      </div>
+      <p class="imprint">Kiroween MMXXVI <span aria-hidden="true">·</span> the Resurrection volume</p>
     </header>
 
     <main id="main">
+      <h1 id="page-title" class="visually-hidden">Collage</h1>
       <p id="status" class="visually-hidden" data-testid="status" role="status" aria-live="polite"></p>
       <div id="notice" class="notice" data-testid="notice" role="note" hidden></div>
       <!-- A new photo that could not be used while another is loading or live (announced via #status). -->
       <div id="rejected" class="notice rejected" data-testid="rejected" hidden>
-        <p id="rejected-message" class="rejected-message" data-testid="rejected-message"></p>
-        <p id="rejected-next" data-testid="rejected-next"></p>
-        <button id="rejected-dismiss" type="button" class="button secondary" data-testid="rejected-dismiss">Dismiss</button>
+        <div class="rejected-text">
+          <p id="rejected-message" class="rejected-message" data-testid="rejected-message"></p>
+          <p id="rejected-next" data-testid="rejected-next"></p>
+        </div>
+        <button id="rejected-dismiss" type="button" class="button secondary small" data-testid="rejected-dismiss">Dismiss</button>
       </div>
 
-      <!-- Empty state -->
-      <section id="empty" class="panel empty" aria-labelledby="empty-title" hidden>
-        <h2 id="empty-title" class="visually-hidden">Choose a photo</h2>
-        <div id="drop-zone" class="drop-zone" data-testid="drop-zone" role="button" tabindex="0" aria-describedby="drop-hint">
-          <span class="drop-title">Drop a photo here</span>
-          <span id="drop-hint" class="drop-hint">or click to choose one, or paste an image. JPEG, PNG and WebP work.</span>
-        </div>
-        <input id="file-input" data-testid="file-input" type="file" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true" />
-        <h3 class="samples-title">Or try a sample</h3>
-        <ul id="samples" class="samples"></ul>
-      </section>
-
-      <!-- Loading state -->
-      <section id="loading" class="panel loading" aria-labelledby="loading-stage" hidden>
-        <canvas id="loading-preview" class="preview" role="img" aria-label="The photo being encoded"></canvas>
-        <div class="loading-text">
-          <p id="loading-stage" class="stage" data-testid="loading-stage"></p>
-          <p class="elapsed"><span id="loading-elapsed" data-testid="loading-elapsed">0.0</span> s</p>
-          <button id="cancel" type="button" class="button secondary" data-testid="cancel">Cancel</button>
-        </div>
-      </section>
-
-      <!-- Live state -->
-      <section id="live" class="live" aria-label="Your photo, live" hidden>
-        <div class="stage-wrap">
-          <div id="stage" class="stage-canvas"></div>
-          <p id="zoom-text" class="zoom-text" data-testid="zoom-text" aria-live="off">1×</p>
-          <p id="honesty" class="honesty" data-testid="honesty">
-            The zoom invents detail. It is less accurate than plain bicubic enlargement, and no method recovers detail the camera did not capture.
-          </p>
-          <p id="encode-info" class="encode-info" data-testid="encode-info"></p>
-        </div>
-
-        <div class="controls panel">
-          <div class="control primary">
-            <label for="dream">Dream <output id="dream-out" for="dream">0.00</output></label>
-            <input id="dream" data-testid="dream" type="range" min="0" max="1" step="0.01" value="0" />
-            <p class="help">Pushes every block's contrast towards the limit, so detail etches in.</p>
-            <label class="check"><input id="animate-dream" data-testid="animate-dream" type="checkbox" /> Animate</label>
-          </div>
-
-          <div class="control">
-            <label for="zoom">Zoom <output id="zoom-out" for="zoom">1×</output></label>
-            <input id="zoom" data-testid="zoom" type="range" min="0" max="10" step="0.01" value="0" />
-            <p class="help">Up to 1024×. Drag the photo or use the arrow keys to look around; + and − zoom.</p>
-          </div>
-
-          <details class="more" open>
-            <summary>More effects</summary>
-
-            <div class="control">
-              <label for="negative">Detail negative <output id="negative-out" for="negative">0.00</output></label>
-              <input id="negative" data-testid="negative" type="range" min="0" max="1" step="0.01" value="0" />
-              <p class="help">Turns the detail inside every block inside out, keeping each block's brightness.</p>
-              <label class="check"><input id="animate-negative" data-testid="animate-negative" type="checkbox" /> Animate</label>
-            </div>
-
-            <div class="control">
-              <label for="kaleido">Kaleidoscope</label>
-              <select id="kaleido" data-testid="kaleido"></select>
-              <label for="kaleido-amount">Amount <output id="kaleido-amount-out" for="kaleido-amount">1.00</output></label>
-              <input id="kaleido-amount" data-testid="kaleido-amount" type="range" min="0" max="1" step="0.01" value="1" />
-              <p class="help">Mirrors or turns the copy inside each block. The amount spreads it from block to block.</p>
-              <label class="check"><input id="animate-kaleidoscope" data-testid="animate-kaleidoscope" type="checkbox" /> Animate</label>
-            </div>
-
-            <div class="control">
-              <label class="check"><input id="shimmer-on" data-testid="shimmer-on" type="checkbox" /> Shimmer</label>
-              <label for="shimmer-amount">Strength <output id="shimmer-amount-out" for="shimmer-amount">0.50</output></label>
-              <input id="shimmer-amount" data-testid="shimmer-amount" type="range" min="0" max="1" step="0.01" value="0.5" />
-              <p class="help">Each block's contrast swells and fades out of step with its neighbours, at most once a second.</p>
-            </div>
-
-            <div class="control">
-              <label for="anim-speed">Animation speed <output id="anim-speed-out" for="anim-speed">0.10 Hz</output></label>
-              <input id="anim-speed" data-testid="anim-speed" type="range" min="0.02" max="0.5" step="0.01" value="0.1" />
-              <p id="motion-note" class="help">Animated effects move between 0 and the value you set.</p>
-              <button id="step" type="button" class="button secondary" data-testid="step">Step animation</button>
-            </div>
-          </details>
-
-          <div class="actions">
-            <button id="reset" type="button" class="button secondary" data-testid="reset">Reset</button>
-            <button id="download" type="button" class="button secondary" data-testid="download">Download PNG</button>
-            <button id="how" type="button" class="button" data-testid="how">How it works</button>
-            <button id="new-photo" type="button" class="button secondary">New photo</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Error state -->
+      <!-- Error state (either page) -->
       <section id="error" class="panel error" role="alert" hidden>
-        <h2 class="error-title">Something went wrong</h2>
-        <p id="error-message" data-testid="error-message"></p>
+        <h2 class="error-title">The photograph would not come through</h2>
+        <p id="error-message" class="error-message" data-testid="error-message"></p>
         <p id="error-next" data-testid="error-next"></p>
         <details id="error-details-wrap">
           <summary>Details</summary>
           <pre id="error-details" data-testid="error-details"></pre>
         </details>
-        <button id="dismiss" type="button" class="button" data-testid="dismiss">Choose another photo</button>
+        <button id="dismiss" type="button" class="button" data-testid="dismiss">Choose another photograph</button>
       </section>
 
-      <!-- How it works -->
-      <dialog id="how-dialog" class="drawer" data-testid="how-dialog" aria-labelledby="how-title">
-        <div class="drawer-head">
-          <h2 id="how-title">How it works</h2>
-          <button id="drawer-close" type="button" class="button secondary" data-testid="drawer-close">Close</button>
-        </div>
-        <div class="drawer-body">
-          <figure class="iterates">
-            <canvas id="iter-canvas" data-testid="iter-canvas" role="img" aria-label="Decoding from a pumpkin"></canvas>
-            <figcaption id="iter-text" data-testid="iter-text">Start image: a pumpkin.</figcaption>
-            <p id="iter-note" class="drawer-note" data-testid="iter-note" hidden></p>
-          </figure>
-          <label for="iter">Iterations <output id="iter-out" for="iter">0</output></label>
-          <input id="iter" data-testid="iter" type="range" min="0" max="12" step="1" value="0" />
-          <button id="play" type="button" class="button secondary" data-testid="play">Play</button>
-          <ol class="steps">
-            <li>The photo is cut into small blocks. Each block is described as a shrunk, turned, contrast-adjusted copy of another, bigger part of the same photo.</li>
-            <li>Applying all those rules to any image, even a pumpkin, moves it closer to the photo.</li>
-            <li>Repeat, and it converges to the photo, whatever the start. The effects edit these rules, which is why they update live.</li>
-          </ol>
-        </div>
-      </dialog>
+      <!-- ============================================================ The homepage (/) -->
+      <div id="home" class="home" data-testid="home">
+        <section id="empty" class="empty" aria-labelledby="empty-title">
+          <h2 id="empty-title" class="visually-hidden">Choose a photo</h2>
+          <div id="drop-zone" class="drop-zone" data-testid="drop-zone" role="button" tabindex="0" aria-describedby="drop-hint">
+            <span class="fleuron" aria-hidden="true">❦</span>
+            <span class="drop-title">Lay a photograph here</span>
+            <span id="drop-hint" class="drop-hint">Drop a photo, click to choose one, or paste an image. JPEG, PNG and WebP work.</span>
+            <span class="drop-cta" aria-hidden="true">Choose a photograph</span>
+          </div>
+          <input id="file-input" data-testid="file-input" type="file" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true" />
+          <h3 class="samples-title">Or summon one from the archive</h3>
+          <ul id="samples" class="samples"></ul>
+        </section>
 
-      <section class="about panel" aria-labelledby="about-title">
-        <h2 id="about-title">About</h2>
-        <p>
-          Collage revives fractal image coding (Barnsley; Jacquin, 1992). It describes a photo as a set of rules of the form
-          "this block is a shrunk, turned, contrast-adjusted copy of that one". The method fell out of use because encoding took
-          minutes to hours. WebGPU brings it down to seconds, on your own GPU; the page shows the time it took for your photo.
-        </p>
-        <p>
-          What is true of it: once encoded, it re-decodes in real time on ordinary GPUs, there is no AI model to download, and the
-          picture is stable from frame to frame. Without WebGPU it runs on the CPU at a smaller size.
-        </p>
-        <p>
-          Sample photos are public domain (Library of Congress, NASA, US National Archives, via Wikimedia Commons); sources and
-          licences are in <a href="https://github.com/jephoton/collage-fractal-compressor/blob/main/test-images/SOURCES.md">SOURCES.md</a>.
-          <a href="https://github.com/jephoton/collage-fractal-compressor">Source code</a>.
-        </p>
+        <section class="about" aria-labelledby="about-title">
+          <h2 id="about-title" class="section-title">Notes on the method</h2>
+          <ul class="facts">
+            <li class="fact">
+              <span class="fact-k"><span class="numeral">I.</span> A photo, written as rules</span>
+              <span class="fact-v">In 1992 Arnaud Jacquin, building on Michael Barnsley's fractal work, showed how to describe a photo as a list of rules of the form "this block is a shrunk, turned, contrast-adjusted copy of that bigger region". The rules are the whole encoding; no pixels are stored.</span>
+            </li>
+            <li class="fact">
+              <span class="fact-k"><span class="numeral">II.</span> Revived by the GPU</span>
+              <span class="fact-v">Finding the rules means comparing every block with every larger region of the photo. On the computers of the 1990s that took minutes to hours, so the method fell out of use. A modern GPU runs those comparisons side by side, which makes it practical in a browser; the viewer shows how long your photo took.</span>
+            </li>
+            <li class="fact">
+              <span class="fact-k"><span class="numeral">III.</span> Live</span>
+              <span class="fact-v">Once encoded, the photo is rebuilt from its rules in real time on ordinary GPUs, with no AI model to download, and the picture is stable from frame to frame. Every effect edits the rules, so each change is rebuilt live. Without WebGPU it runs on the CPU at a smaller size.</span>
+            </li>
+          </ul>
+        </section>
+
+        <section id="method" class="method" aria-labelledby="method-title" data-testid="method">
+          <h2 id="method-title" class="section-title">How it works</h2>
+          <p class="method-lede">
+            Four plates, each worked by the real codec on a 64 × 64 piece of the Dresden photograph, right here in your browser.
+            Choose a block on Plate I and follow it through.
+          </p>
+          <p id="method-loading" class="help method-loading">Preparing the plates…</p>
+          <ol id="method-plates" class="method-plates" hidden>
+            <li class="mplate" aria-labelledby="m1-title">
+              <div class="mplate-fig">
+                <div class="mfig">
+                  <canvas id="m-photo" class="mcanvas" width="64" height="64" aria-hidden="true"></canvas>
+                  <svg id="m-overlay" class="moverlay" viewBox="0 0 64 64" aria-hidden="true"></svg>
+                  <div id="m-cells" class="mcells" role="grid" aria-label="Blocks of the photograph, 16 by 16" data-testid="m-cells"></div>
+                </div>
+              </div>
+              <div class="mplate-text">
+                <h3 id="m1-title" class="mplate-title"><span class="numeral">I.</span> Cut into blocks</h3>
+                <p>The photo is cut into small square blocks, here 4 × 4 pixels each (the viewer uses blocks of 16, 8 and 4). Each block will be described by a rule instead of being stored.</p>
+                <p id="m-block-label" class="mplate-note" data-testid="m-block-label" aria-live="polite"></p>
+              </div>
+            </li>
+
+            <li class="mplate" aria-labelledby="m2-title">
+              <div class="mplate-fig">
+                <ol id="m-steps" class="msteps" data-testid="m-steps">
+                  <li><canvas width="16" height="16" aria-hidden="true"></canvas><span>The region it copies, twice the size</span></li>
+                  <li><canvas width="8" height="8" aria-hidden="true"></canvas><span>Shrunk to the block's size</span></li>
+                  <li><canvas width="8" height="8" aria-hidden="true"></canvas><span id="m-turn-label">Turned</span></li>
+                  <li><canvas width="8" height="8" aria-hidden="true"></canvas><span id="m-adjust-label">Contrast and brightness</span></li>
+                  <li><canvas width="8" height="8" aria-hidden="true"></canvas><span>The block itself</span></li>
+                </ol>
+              </div>
+              <div class="mplate-text">
+                <h3 id="m2-title" class="mplate-title"><span class="numeral">II.</span> Find a shrunk copy</h3>
+                <p>For each block the encoder tries every region twice its size, at every 2-pixel step and in all 8 turns and mirrorings of a square. It keeps the one that, shrunk and adjusted in contrast and brightness, matches best. That search is the slow part; in the viewer it runs on your GPU.</p>
+                <p id="m-rule" class="mplate-rule" data-testid="m-rule"></p>
+                <button id="m-replay" type="button" class="button secondary small">Replay the steps</button>
+              </div>
+            </li>
+
+            <li class="mplate" aria-labelledby="m3-title">
+              <div class="mplate-fig">
+                <figure class="iterates">
+                  <canvas id="iter-canvas" class="mcanvas" width="64" height="64" data-testid="iter-canvas" role="img" aria-label="Rebuilding from a pumpkin"></canvas>
+                  <figcaption id="iter-text" data-testid="iter-text">Start image: a pumpkin.</figcaption>
+                </figure>
+              </div>
+              <div class="mplate-text">
+                <h3 id="m3-title" class="mplate-title"><span class="numeral">III.</span> Rebuild from anything</h3>
+                <p>The list of rules is the whole encoding. Apply every rule at once to any picture, even a pumpkin, and repeat. Each round brings it closer to the photo, because every contrast factor is below 1, so it settles on the same picture whatever the start.</p>
+                <div class="control">
+                  <div class="control-head">
+                    <label for="iter">Rounds</label>
+                    <output id="iter-out" for="iter">0</output>
+                  </div>
+                  <div class="slider"><input id="iter" data-testid="iter" type="range" min="0" max="12" step="1" value="0" /></div>
+                  <button id="play" type="button" class="button small" data-testid="play">Play</button>
+                </div>
+              </div>
+            </li>
+
+            <li class="mplate" aria-labelledby="m4-title">
+              <div class="mplate-fig">
+                <figure class="iterates">
+                  <canvas id="m-bent" class="mcanvas" width="64" height="64" data-testid="m-bent" role="img" aria-label="The piece rebuilt from the edited rules"></canvas>
+                  <figcaption id="m-bent-text">The rules as encoded.</figcaption>
+                </figure>
+              </div>
+              <div class="mplate-text">
+                <h3 id="m4-title" class="mplate-title"><span class="numeral">IV.</span> Bend the rules</h3>
+                <p>Every effect in the viewer edits these rules, not the pixels, and the picture is rebuilt from them. Dream pushes each block's contrast towards the limit, Detail negative turns it inside out, and Kaleidoscope changes the turn. Try them on this piece.</p>
+                <div class="control">
+                  <div class="control-head"><label for="m-dream">Dream</label><output id="m-dream-out" for="m-dream">0.00</output></div>
+                  <div class="slider"><input id="m-dream" data-testid="m-dream" type="range" min="0" max="1" step="0.01" value="0" /></div>
+                </div>
+                <div class="control">
+                  <div class="control-head"><label for="m-negative">Detail negative</label><output id="m-negative-out" for="m-negative">0.00</output></div>
+                  <div class="slider"><input id="m-negative" data-testid="m-negative" type="range" min="0" max="1" step="0.01" value="0" /></div>
+                </div>
+                <div class="control">
+                  <label for="m-kaleido">Kaleidoscope</label>
+                  <div class="select"><select id="m-kaleido" data-testid="m-kaleido"></select></div>
+                </div>
+                <button id="m-open" type="button" class="button" data-testid="m-open">Open the Dresden plate in the viewer</button>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section class="credits-section" aria-labelledby="credits-title">
+          <h2 id="credits-title" class="section-title">Plates and sources</h2>
+          <ol id="credits" class="credits-list" data-testid="credits"></ol>
+          <p class="credits">
+            All four photographs are in the public domain; each links to its source on Wikimedia Commons.
+            <a href="https://github.com/jephoton/collage-fractal-compressor">Source code</a>.
+          </p>
+        </section>
+      </div>
+
+      <!-- ============================================================ The viewer (/photo) -->
+      <section id="loading" class="panel loading" aria-labelledby="loading-stage" hidden>
+        <div class="preview-wrap">
+          <canvas id="loading-preview" class="preview" role="img" aria-label="The photo being encoded"></canvas>
+          <span class="scan" aria-hidden="true"></span>
+        </div>
+        <div class="loading-text">
+          <p class="eyebrow">The photograph is being read</p>
+          <p id="loading-stage" class="stage" data-testid="loading-stage"></p>
+          <p class="elapsed"><span id="loading-elapsed" data-testid="loading-elapsed">0.0</span><span class="unit"> s</span></p>
+          <div class="progress" aria-hidden="true"><span></span></div>
+          <p class="help">Every block of the photo is matched against every bigger region of it. This runs once; after that, every change is live.</p>
+          <button id="cancel" type="button" class="button secondary" data-testid="cancel">Cancel</button>
+        </div>
+      </section>
+
+      <section id="live" class="live" aria-label="Your photo, live" hidden>
+        <div class="stage-wrap">
+          <figure class="plate">
+            <div class="stage-frame">
+              <div id="stage" class="stage-canvas"></div>
+            </div>
+            <figcaption id="zoom-text" class="plate-caption zoom-text" data-testid="zoom-text" aria-live="off">Plate I, at 1×.</figcaption>
+          </figure>
+          <div class="toolbar">
+            <button id="new-photo" type="button" class="button secondary" data-testid="new-photo">Another photograph</button>
+            <button id="download" type="button" class="button secondary" data-testid="download">Download PNG</button>
+            <button id="reset" type="button" class="button ghost" data-testid="reset">Reset</button>
+          </div>
+          <p id="encode-info" class="encode-info" data-testid="encode-info"></p>
+          <p id="honesty" class="honesty" data-testid="honesty">
+            The magnification invents detail. It is less accurate than plain bicubic enlargement, and no method recovers detail the camera did not capture.
+          </p>
+        </div>
+
+        <div class="controls panel">
+          <section class="group" aria-labelledby="g-effects">
+            <h2 id="g-effects" class="group-title">The rules, bent</h2>
+
+            <div class="control" data-anim="dream">
+              <div class="control-head"><label for="dream">Dream</label><output id="dream-out" for="dream">0.00</output></div>
+              <div class="slider"><input id="dream" data-testid="dream" type="range" min="0" max="1" step="0.01" value="0" /><span class="now-mark" aria-hidden="true"></span></div>
+              <p class="help">Pushes every block's contrast towards the limit, so detail etches in.</p>
+              <div class="anim-row">
+                <label class="switch"><input id="animate-dream" data-testid="animate-dream" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span> Animate</label>
+                <div class="phase" hidden><label for="phase-dream">Phase</label><input id="phase-dream" data-testid="phase-dream" type="range" min="0" max="345" step="15" value="0" /><output id="phase-dream-out" for="phase-dream">0°</output></div>
+              </div>
+            </div>
+
+            <div class="control" data-anim="negative">
+              <div class="control-head"><label for="negative">Detail negative</label><output id="negative-out" for="negative">0.00</output></div>
+              <div class="slider"><input id="negative" data-testid="negative" type="range" min="0" max="1" step="0.01" value="0" /><span class="now-mark" aria-hidden="true"></span></div>
+              <p class="help">Turns the detail inside every block inside out, keeping each block's brightness.</p>
+              <div class="anim-row">
+                <label class="switch"><input id="animate-negative" data-testid="animate-negative" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span> Animate</label>
+                <div class="phase" hidden><label for="phase-negative">Phase</label><input id="phase-negative" data-testid="phase-negative" type="range" min="0" max="345" step="15" value="120" /><output id="phase-negative-out" for="phase-negative">120°</output></div>
+              </div>
+            </div>
+
+            <div class="control" data-anim="kaleidoscope">
+              <label for="kaleido">Kaleidoscope</label>
+              <div class="select"><select id="kaleido" data-testid="kaleido"></select></div>
+              <div class="control-head"><label for="kaleido-amount">Amount</label><output id="kaleido-amount-out" for="kaleido-amount">1.00</output></div>
+              <div class="slider"><input id="kaleido-amount" data-testid="kaleido-amount" type="range" min="0" max="1" step="0.01" value="1" /><span class="now-mark" aria-hidden="true"></span></div>
+              <p class="help">Mirrors or turns the copy inside each block. The amount spreads it from block to block.</p>
+              <div class="anim-row">
+                <label class="switch"><input id="animate-kaleidoscope" data-testid="animate-kaleidoscope" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span> Animate</label>
+                <div class="phase" hidden><label for="phase-kaleidoscope">Phase</label><input id="phase-kaleidoscope" data-testid="phase-kaleidoscope" type="range" min="0" max="345" step="15" value="240" /><output id="phase-kaleidoscope-out" for="phase-kaleidoscope">240°</output></div>
+              </div>
+            </div>
+
+            <div class="control" data-anim="shimmer">
+              <div class="control-head"><label for="shimmer-amount">Shimmer</label><output id="shimmer-amount-out" for="shimmer-amount">0.00</output></div>
+              <div class="slider"><input id="shimmer-amount" data-testid="shimmer-amount" type="range" min="0" max="1" step="0.01" value="0" /><span class="now-mark" aria-hidden="true"></span></div>
+              <p class="help">Gives each block its own contrast, a little above or below its neighbours'. Animated, that unevenness swells and fades.</p>
+              <div class="anim-row">
+                <label class="switch"><input id="animate-shimmer" data-testid="animate-shimmer" type="checkbox" role="switch" /><span class="switch-track" aria-hidden="true"></span> Animate</label>
+                <div class="phase" hidden><label for="phase-shimmer">Phase</label><input id="phase-shimmer" data-testid="phase-shimmer" type="range" min="0" max="345" step="15" value="0" /><output id="phase-shimmer-out" for="phase-shimmer">0°</output></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="group" aria-labelledby="g-zoom">
+            <h2 id="g-zoom" class="group-title">Magnification</h2>
+            <div class="control">
+              <div class="control-head"><label for="zoom">Magnification</label><output id="zoom-out" for="zoom">1×</output></div>
+              <div class="slider"><input id="zoom" data-testid="zoom" type="range" min="0" max="5" step="0.01" value="0" /></div>
+              <p class="help">Up to 32×. Drag the photo or use the arrow keys to look around; + and − magnify. Each doubling repeats the photo's own rules at a finer scale, so the invented detail is a collage of the photo, and it fades after a few doublings.</p>
+            </div>
+          </section>
+
+          <section class="group" aria-labelledby="g-motion">
+            <h2 id="g-motion" class="group-title">Motion</h2>
+            <div class="control">
+              <div class="control-head"><label for="anim-speed">Speed</label><output id="anim-speed-out" for="anim-speed">0.10 Hz</output></div>
+              <div class="slider"><input id="anim-speed" data-testid="anim-speed" type="range" min="0.02" max="0.5" step="0.01" value="0.1" /></div>
+              <p id="motion-note" class="help">Animated effects swing between 0 and the value you set, on one shared clock. Effects with the same phase move together.</p>
+              <div class="button-row">
+                <button id="sync" type="button" class="button secondary small" data-testid="sync">Sync phases</button>
+              </div>
+            </div>
+          </section>
+        </div>
       </section>
     </main>
 
     <footer class="foot">
-      <p>Built for Kiroween 2026. Developer pages: <a href="/viewer">viewer</a> · <a href="/selftest">GPU self-test</a> · <a href="/explainer">explainer</a></p>
+      <p><span class="fleuron" aria-hidden="true">❦</span> Built for Kiroween 2026.</p>
     </footer>
     <script type="module" src="./product/main.ts"></script>
   </body>
