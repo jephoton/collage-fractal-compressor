@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import {
+  SHIMMER_GAIN,
   SHIMMER_MAX_HZ,
   blockPhase,
   shimmerScale,
@@ -62,13 +63,13 @@ describe("shimmerScale", () => {
   });
 
   // Property 9. **Validates: Requirements 6.1, 6.2, 6.3**
-  it("[P9] lies in [1 - a, 1 + a] with a clamped to [0, 1]", () => {
+  it("[P9] lies in [max(0, 1 - G·a), 1 + G·a] with a clamped to [0, 1]", () => {
     fc.assert(
       fc.property(indexArb, timeArb, ampArb, hzArb, seedArb, (i, t, amp, hz, seed) => {
         const a = Math.min(1, Math.max(0, amp));
         const v = shimmerScale(i, t, amp, hz, seed);
-        expect(v).toBeGreaterThanOrEqual(1 - a - 1e-12);
-        expect(v).toBeLessThanOrEqual(1 + a + 1e-12);
+        expect(v).toBeGreaterThanOrEqual(Math.max(0, 1 - SHIMMER_GAIN * a) - 1e-12);
+        expect(v).toBeLessThanOrEqual(1 + SHIMMER_GAIN * a + 1e-12);
       }),
     );
   });
@@ -121,11 +122,11 @@ describe("shimmerScale", () => {
     expect(shimmerScale(3, 0.37, 0.5, 5, 1)).toBe(shimmerScale(3, 0.37, 0.5, 1, 1));
   });
 
-  it("at time 0 equals 1 + a·sin(blockPhase)", () => {
+  it("at time 0 equals max(0, 1 + G·a·sin(blockPhase))", () => {
     const i = 7;
     const seed = 42;
     expect(shimmerScale(i, 0, 0.5, 0.5, seed)).toBeCloseTo(
-      1 + 0.5 * Math.sin(blockPhase(i, seed)),
+      Math.max(0, 1 + SHIMMER_GAIN * 0.5 * Math.sin(blockPhase(i, seed))),
       12,
     );
   });

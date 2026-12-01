@@ -5,6 +5,9 @@
 /** Highest shimmer frequency, in Hz. Requested values above it are capped. */
 export const SHIMMER_MAX_HZ = 1;
 
+/** Shimmer's strength gain (author, 2026-11-28: doubled because the effect was hard to see). */
+export const SHIMMER_GAIN = 2;
+
 const TWO_PI = 2 * Math.PI;
 /** Largest time step one tick may add, so a hidden tab cannot cause a jump. */
 const MAX_DT_MS = 100;
@@ -26,9 +29,10 @@ export function blockPhase(index: number, seed: number): number {
 }
 
 /**
- * Multiplier for a block's contrast s at time t: 1 + a·sin(φ + 2π·hz'·t),
- * with a clamped to [0, 1] and hz' clamped to [0, SHIMMER_MAX_HZ].
- * Lies in [1 − a, 1 + a]; equals 1 when a = 0.
+ * Multiplier for a block's contrast s at time t: max(0, 1 + G·a·sin(φ + 2π·hz'·t)),
+ * with G = SHIMMER_GAIN, a clamped to [0, 1] and hz' clamped to [0, SHIMMER_MAX_HZ].
+ * Lies in [max(0, 1 − G·a), 1 + G·a]; equals 1 when a = 0. The floor at 0 means shimmer only
+ * weakens a block to flat; flipping a block's sign stays the job of Detail negative.
  */
 export function shimmerScale(
   index: number,
@@ -40,7 +44,7 @@ export function shimmerScale(
   const a = Math.min(1, Math.max(0, amplitude));
   if (a === 0) return 1;
   const f = Math.min(SHIMMER_MAX_HZ, Math.max(0, hz));
-  return 1 + a * Math.sin(blockPhase(index, seed) + TWO_PI * f * timeSec);
+  return Math.max(0, 1 + SHIMMER_GAIN * a * Math.sin(blockPhase(index, seed) + TWO_PI * f * timeSec));
 }
 
 export interface ClockState {

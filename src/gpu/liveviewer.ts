@@ -39,7 +39,7 @@ import {
 import type { Plane } from "../core/image";
 import { chooseIterations, FRAME_BUDGET_MS, M_MAX, M_MIN, schedulerNext, type SchedulerState } from "../core/pacer";
 import { toRealTransforms, type RealTransform } from "../core/realdecode";
-import { animateSettings, needsFrames, NO_ANIMATION, type AnimationSpec } from "../core/animate";
+import { animateSettings, needsFrames, NO_ANIMATION, shimmerTime, type AnimationSpec } from "../core/animate";
 import { advanceClock } from "../core/shimmer";
 import { BASE_ZOOM, clampView, scaleLevelFor, toZ64, viewOrigin, type View } from "../core/viewport";
 import { createGpuDecoder, type GpuDecoder } from "./decoder";
@@ -266,7 +266,9 @@ export class LiveViewer {
       dream: a.dream && this.flags.dream,
       negative: a.negative && this.flags.negative,
       kaleidoscope: a.kaleidoscope && this.flags.kaleidoscope,
+      ...(a.shimmer !== undefined ? { shimmer: a.shimmer && this.flags.shimmer } : {}),
       hz: a.hz,
+      ...(a.phases ? { phases: a.phases } : {}),
     };
   }
 
@@ -320,17 +322,19 @@ export class LiveViewer {
 
     // Effective settings of this frame: the user's, with animated values moved along their waves.
     const effective = animateSettings(this.settings, this.activeAnimation(), this.timeSec);
+    // Shimmer's own clock: frozen when its Animate is off, shifted by its phase when on.
+    const shimmerT = shimmerTime(this.activeAnimation(), this.timeSec);
     if (inputChanged || animating) {
       for (const rig of this.rigs) {
         if (!rig.isChroma) {
-          rig.decoder.updateSO(composeSO(rig.ts, rig.means, effective, this.timeSec, rig.sMax, this.flags));
+          rig.decoder.updateSO(composeSO(rig.ts, rig.means, effective, shimmerT, rig.sMax, this.flags));
           continue;
         }
         // Chroma: only rewrite s/o when the effective (switch-filtered) inputs changed (R3.3).
         const cs = chromaSettings(effective, this.switches);
-        const key = chromaKey(cs, this.flags, this.timeSec);
+        const key = chromaKey(cs, this.flags, shimmerT);
         if (key !== rig.lastKey) {
-          rig.decoder.updateSO(composeSO(rig.ts, rig.means, cs, this.timeSec, rig.sMax, this.flags));
+          rig.decoder.updateSO(composeSO(rig.ts, rig.means, cs, shimmerT, rig.sMax, this.flags));
           rig.lastKey = key;
         }
       }

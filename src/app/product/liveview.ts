@@ -7,7 +7,7 @@
  * give equal pixels and the result is the specification the GPU path is checked against.
  * Snapshots (Download, tests) use the same conversions as the core.
  */
-import { animateSettings, needsFrames, NO_ANIMATION, type AnimationSpec } from "../../core/animate";
+import { animateSettings, needsFrames, NO_ANIMATION, shimmerTime, type AnimationSpec } from "../../core/animate";
 import {
   chromaSettings,
   colourWindow,
@@ -183,7 +183,14 @@ export class CpuLiveView implements LiveView {
 
   private activeAnimation(): AnimationSpec {
     const a = this.anim;
-    return { dream: a.dream && this.flags.dream, negative: a.negative && this.flags.negative, kaleidoscope: a.kaleidoscope && this.flags.kaleidoscope, hz: a.hz };
+    return {
+      dream: a.dream && this.flags.dream,
+      negative: a.negative && this.flags.negative,
+      kaleidoscope: a.kaleidoscope && this.flags.kaleidoscope,
+      ...(a.shimmer !== undefined ? { shimmer: a.shimmer && this.flags.shimmer } : {}),
+      hz: a.hz,
+      ...(a.phases ? { phases: a.phases } : {}),
+    };
   }
 
   async frame(nowMs: number) {
@@ -195,6 +202,7 @@ export class CpuLiveView implements LiveView {
     const shimmerOn = this.flags.shimmer && this.settings.shimmer.on;
     const animating = needsFrames({ shimmer: { on: shimmerOn } }, this.activeAnimation(), this.reducedMotion);
     if (!this.dirty && !animating) return { worked: false, timeSec: this.timeSec };
+    // (shimmerTime is applied in render, so a frozen shimmer still draws its fixed pattern.)
     this.dirty = false;
     const t0 = performance.now();
     this.last = this.render();
@@ -206,7 +214,7 @@ export class CpuLiveView implements LiveView {
     const effective = animateSettings(this.settings, this.activeAnimation(), this.timeSec);
     const composed = this.rigs.map((r) => {
       const s = r.chroma ? chromaSettings(effective, this.switches) : effective;
-      const so = composeSO(r.ts, r.means, s, this.timeSec, r.sMax, this.flags);
+      const so = composeSO(r.ts, r.means, s, shimmerTime(this.activeAnimation(), this.timeSec), r.sMax, this.flags);
       const isos = composeIsos(r.ts, s, this.flags);
       return r.ts.map((t, i) => ({ ...t, s: so[2 * i]!, o: so[2 * i + 1]!, iso: isos[i] as Isometry }));
     });

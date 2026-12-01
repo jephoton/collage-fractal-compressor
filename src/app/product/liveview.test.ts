@@ -98,6 +98,25 @@ describe("CpuLiveView", () => {
     expect(r.worked).toBe(true);
   });
 
+  // Author, 2026-11-27: shimmer has its own Animate switch like the other effects.
+  it("a frozen shimmer draws a fixed pattern and asks for no frames; an animated one moves", async () => {
+    const out = sink();
+    const v = new CpuLiveView({ kind: "grey", encoding: greyEnc, plane: greyPlane }, 64, 64, out.draw, PRODUCT_EFFECTS);
+    const shimmer = { ...DEFAULT_SETTINGS, shimmer: { ...DEFAULT_SETTINGS.shimmer, on: true, amplitude: 0.8 } };
+    v.setSettings(shimmer);
+    v.setAnimation({ ...NO_ANIMATION, shimmer: false });
+    expect((await v.frame(0)).worked).toBe(true);
+    const frozen = out.frames.at(-1)!;
+    expect((await v.frame(500)).worked).toBe(false); // nothing moves, so no work
+    v.setAnimation({ ...NO_ANIMATION, shimmer: false }); // an input change redraws the same pattern
+    await v.frame(1000);
+    expect(Array.from(out.frames.at(-1)!)).toEqual(Array.from(frozen));
+    v.setAnimation({ ...NO_ANIMATION, shimmer: true, hz: 0.5 });
+    expect((await v.frame(1100)).worked).toBe(true);
+    expect((await v.frame(1600)).worked).toBe(true);
+    expect(Array.from(out.frames.at(-1)!)).not.toEqual(Array.from(frozen));
+  });
+
   it("grey: the frame equals the core ladder window rounded to grey", async () => {
     const out = sink();
     const v = new CpuLiveView({ kind: "grey", encoding: greyEnc, plane: greyPlane }, 64, 64, out.draw, PRODUCT_EFFECTS);
