@@ -15,12 +15,13 @@ import path from "node:path";
  *     status (aria-live), notice (fallback notice, when shown)
  *     empty state: drop-zone (focusable, opens the picker), file-input, sample-0..sample-3
  *     loading: loading-stage, loading-elapsed, cancel
- *     live: live-canvas, dream, zoom, zoom-text, negative, kaleido, kaleido-amount, shimmer-on,
- *       shimmer-amount, animate-dream, animate-negative, animate-kaleidoscope, anim-speed,
- *       reset, download, honesty, encode-info, how
+ *     live: live-canvas, dream, zoom, zoom-text, negative, kaleido, kaleido-amount,
+ *       shimmer-amount, animate-dream, animate-negative, animate-kaleidoscope, animate-shimmer,
+ *       anim-speed, reset, download, honesty, encode-info
  *     error: error-message, error-next, error-details, dismiss
- *     drawer: how-dialog, iter, iter-canvas, iter-text, iter-note (shown when the GPU decode failed
- *       and the CPU computed the iterates), play, drawer-close
+ *     How it works plates (empty-state homepage): m-cells (256 .mcell buttons), m-block-label,
+ *       m-rule, m-steps, iter, iter-canvas, iter-text, play, m-bent, m-dream, m-negative,
+ *       m-kaleido, m-open
  */
 
 interface ProductState {
@@ -281,18 +282,6 @@ test("a GPU loss while the live view is idle switches to the CPU without any inp
   await expect(page.getByTestId("notice")).toContainText(/stopped responding/);
 });
 
-test("a GPU loss while How it works decodes shows the CPU iterates with a note", async ({ page }) => {
-  await captureDevices(page);
-  await startSample(page);
-  await page.getByTestId("how").click();
-  await loseGpu(page);
-  await expect(page.getByTestId("iter-note")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("iter-note")).toContainText(/CPU/);
-  await expect(page.getByTestId("iter")).toBeEnabled();
-  await page.getByTestId("drawer-close").click();
-  await backendIs(page, "cpu");
-});
-
 // Low review items (task 12), fixed 2026-11-27.
 
 test("a file that is not an image dropped on a live photo keeps the photo and shows a dismissible alert", async ({ page }) => {
@@ -444,46 +433,61 @@ test("kaleidoscope: choosing a symmetry and raising its amount change the pictur
 });
 
 // ---------------------------------------------------------------------------
-// How it works (task 8.1; R5.1 to R5.5)
+// How it works: the four plates on the homepage (author, 2026-11-27; they replace the drawer).
+// Worked on the CPU by the real codec, so they run the same with or without WebGPU.
 // ---------------------------------------------------------------------------
 
-async function iterPixels(page: Page): Promise<string> {
-  return page.getByTestId("iter-canvas").evaluate((c: HTMLCanvasElement) => c.toDataURL());
+const canvasPixels = (page: Page, testId: string): Promise<string> =>
+  page.getByTestId(testId).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+
+async function openPlates(page: Page, query = ""): Promise<void> {
+  await page.goto(`/${query}`);
+  await waitFor(page, "empty", 30_000);
+  await page.getByTestId("m-cells").scrollIntoViewIfNeeded();
+  await expect(page.locator("#method-plates")).toBeVisible({ timeout: 60_000 });
 }
 
-test("How it works: opens as a dialog with focus inside, scrubbing changes the picture, Escape closes and focus returns", async ({ page }) => {
-  await startSample(page);
-  await page.getByTestId("how").click();
-  const dialog = page.getByTestId("how-dialog");
-  await expect(dialog).toBeVisible();
-  expect(await page.evaluate(() => document.querySelector("dialog")!.contains(document.activeElement))).toBe(true);
-  await expect(page.getByTestId("iter")).toBeEnabled({ timeout: 60_000 });
+test("How it works plate I: a click or an arrow key chooses a block, and hovering does not", async ({ page }) => {
+  await openPlates(page);
+  const label = page.getByTestId("m-block-label");
+  const cells = page.locator("#m-cells .mcell");
+  await expect(cells).toHaveCount(256); // 16 x 16 blocks of 4 x 4 pixels
+  await cells.nth(0).click();
+  await expect(label).toContainText("column 1, row 1");
+  const rule = await page.getByTestId("m-rule").innerText();
+  await cells.nth(16 * 8 + 8).hover(); // the middle of the grid
+  await page.waitForTimeout(300);
+  await expect(label).toContainText("column 1, row 1");
+  await cells.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(label).toContainText("column 2, row 1");
+  await page.keyboard.press("ArrowDown");
+  await expect(label).toContainText("column 2, row 2");
+  await cells.nth(16 * 8 + 8).click();
+  await expect(label).toContainText("column 9, row 9");
+  expect(await page.getByTestId("m-rule").innerText()).not.toBe(rule);
+});
+
+test("How it works plate III: scrubbing the rounds rebuilds the piece from the pumpkin", async ({ page }) => {
+  await openPlates(page);
   await expect(page.getByTestId("iter-text")).toContainText(/pumpkin/i);
-  const start = await iterPixels(page);
+  const start = await canvasPixels(page, "iter-canvas");
   await page.getByTestId("iter").fill("12");
   await expect(page.getByTestId("iter-text")).toContainText("12");
-  expect(await iterPixels(page)).not.toBe(start);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid)).toBe("how");
+  expect(await canvasPixels(page, "iter-canvas")).not.toBe(start);
 });
 
-test("How it works on the CPU path also decodes from the pumpkin", async ({ page }) => {
-  await startSample(page, "?forceFallback=no-adapter");
-  await page.getByTestId("how").click();
-  await expect(page.getByTestId("iter")).toBeEnabled({ timeout: 60_000 });
-  const start = await iterPixels(page);
-  await page.getByTestId("iter").fill("6");
-  expect(await iterPixels(page)).not.toBe(start);
-  await page.getByTestId("drawer-close").click();
-  await expect(page.getByTestId("how-dialog")).toBeHidden();
+test("How it works plate IV: the dream slider changes the rebuilt piece", async ({ page }) => {
+  await openPlates(page);
+  const start = await canvasPixels(page, "m-bent");
+  await page.getByTestId("m-dream").fill("1");
+  await expect(page.getByTestId("m-bent")).toHaveAttribute("aria-label", /bent rules/);
+  expect(await canvasPixels(page, "m-bent")).not.toBe(start);
 });
 
-test("under reduced motion the drawer does not play by itself", async ({ page }) => {
+test("How it works also prepares on the CPU path, and under reduced motion nothing plays by itself", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await startSample(page);
-  await page.getByTestId("how").click();
-  await expect(page.getByTestId("iter")).toBeEnabled({ timeout: 60_000 });
+  await openPlates(page, "?forceFallback=no-adapter");
   await page.waitForTimeout(800);
   await expect(page.getByTestId("iter")).toHaveValue("0");
 });
@@ -499,17 +503,16 @@ async function axeSerious(page: Page): Promise<string[]> {
   return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join("; ")})`);
 }
 
-test("axe finds no serious or critical violations in the empty, live and drawer-open states", async ({ page }) => {
-  await page.goto("/");
-  await waitFor(page, "empty", 30_000);
-  expect(await axeSerious(page), "empty state").toEqual([]);
+test("axe finds no serious or critical violations in the empty state with the plates, and in the live state", async ({ page }) => {
+  await openPlates(page);
+  // Plate II reveals its five steps one after another with a fade; axe must see the finished state.
+  await expect(page.locator("#m-steps li.on")).toHaveCount(5);
+  await page.waitForTimeout(700);
+  expect(await axeSerious(page), "empty state with the How it works plates").toEqual([]);
   await page.getByTestId("sample-0").click();
   await waitFor(page, "live");
   await settle(page);
   expect(await axeSerious(page), "live state").toEqual([]);
-  await page.getByTestId("how").click();
-  await expect(page.getByTestId("iter")).toBeEnabled({ timeout: 60_000 });
-  expect(await axeSerious(page), "drawer open").toEqual([]);
 });
 
 test("keyboard alone: a sample starts with Enter, every live control is reachable with a visible focus ring, sliders have value text", async ({ page }) => {
@@ -525,7 +528,7 @@ test("keyboard alone: a sample starts with Enter, every live control is reachabl
   await waitFor(page, "live");
   await settle(page);
 
-  const wanted = new Set(["live-canvas", "dream", "animate-dream", "zoom", "negative", "animate-negative", "kaleido", "kaleido-amount", "animate-kaleidoscope", "shimmer-on", "shimmer-amount", "anim-speed", "reset", "download", "how"]);
+  const wanted = new Set(["live-canvas", "dream", "animate-dream", "zoom", "negative", "animate-negative", "kaleido", "kaleido-amount", "animate-kaleidoscope", "shimmer-amount", "animate-shimmer", "anim-speed", "reset", "download"]);
   const seen = new Set<string>();
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   for (let i = 0; i < 60 && seen.size < wanted.size; i++) {
